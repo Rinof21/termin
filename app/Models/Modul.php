@@ -12,16 +12,23 @@ class Modul extends Model
     protected $table = 'moduls';
 
     protected $fillable = [
+        'master_modul_id',
         'kode',
         'nama',
         'semester',
         'tipe_semester',
+        'tahun_ajaran',
         'tahun_semester',
         'termin',
         'termin_id',
         'warna',
         'koordinator_id',
+        'pj_modul',
         'keterangan',
+    ];
+
+    protected $appends = [
+        'pj_modul_list',
     ];
 
     /**
@@ -36,6 +43,80 @@ class Modul extends Model
             return $this->terminModel->tahun_semester;
         }
         return '2026' . ($this->tipe_semester === 'Genap' ? '.2' : '.1');
+    }
+
+    /**
+     * Daftar objek Dosen yang menjadi PJ Modul (Penanggung Jawab Modul).
+     * PJ Modul bisa lebih dari 1 orang dosen.
+     */
+    public function getPjModulListAttribute()
+    {
+        $kodes = [];
+        if (!empty($this->pj_modul)) {
+            $kodes = array_filter(array_map('trim', explode(',', $this->pj_modul)));
+        }
+
+        if (empty($kodes)) {
+            return $this->koordinator ? collect([$this->koordinator]) : collect();
+        }
+
+        static $dosenByKode = null;
+        if ($dosenByKode === null) {
+            $dosenByKode = Dosen::all()->keyBy(fn($d) => strtoupper(trim($d->kode)));
+        }
+
+        $list = collect();
+        foreach ($kodes as $k) {
+            $kUpper = strtoupper($k);
+            if ($d = $dosenByKode->get($kUpper)) {
+                $list->push($d);
+            } else {
+                $list->push((object)[
+                    'id' => null,
+                    'kode' => $k,
+                    'nama' => $k,
+                ]);
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * Daftar inisial / kode PJ Modul dalam bentuk array.
+     */
+    public function getPjModulKodesAttribute(): array
+    {
+        if (!empty($this->pj_modul)) {
+            return array_values(array_filter(array_map('trim', explode(',', $this->pj_modul))));
+        }
+        if ($this->koordinator && $this->koordinator->kode) {
+            return [$this->koordinator->kode];
+        }
+        return [];
+    }
+
+    /**
+     * String terformat dari seluruh PJ Modul untuk ditampilkan di tabel / label.
+     * Contoh: "[IF] dr. Iit Fitrianingrum, [EFI] dr. Efi Indawati"
+     */
+    public function getPjModulFormattedAttribute(): string
+    {
+        $list = $this->pj_modul_list;
+        if ($list->isEmpty()) {
+            return 'Belum Ditentukan';
+        }
+        return $list->map(function ($d) {
+            return "[{$d->kode}] {$d->nama}";
+        })->implode(', ');
+    }
+
+    /**
+     * Relasi ke master data modul kurikulum (Katalog Modul).
+     */
+    public function masterModul()
+    {
+        return $this->belongsTo(MasterModul::class, 'master_modul_id');
     }
 
     /**

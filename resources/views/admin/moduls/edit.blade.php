@@ -89,59 +89,125 @@
                 @enderror
             </div>
 
-            <!-- Semester, Tahun Semester & Termin -->
+            <!-- Tahun Ajaran & Termin Modul -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                    @php
-                        $currentSemester = old('tipe_semester', $modul->tipe_semester);
-                        $defaultTerminId = old('termin_id', $modul->termin_id);
-                        if (!$defaultTerminId) {
-                            $activeTerminObj = $termins->where('tipe_semester', $currentSemester)->where('is_aktif', true)->first()
-                                ?: $termins->where('tipe_semester', $currentSemester)->where('nomor', 4)->first()
-                                ?: $termins->where('tipe_semester', $currentSemester)->first();
-                            $defaultTerminId = $activeTerminObj->id ?? null;
-                        }
-                    @endphp
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label for="termin_id" class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                            Pilih Jadwal Termin <span class="text-rose-500">*</span>
-                        </label>
-                        <span id="terminBadgeAktif" class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded-full">
-                            Tersedia di Semester
-                        </span>
-                    </div>
-                    <select name="termin_id" id="termin_id" 
+                    <label for="tahun_ajaran" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+                        Tahun Ajaran <span class="text-rose-500">*</span>
+                    </label>
+                    <select name="tahun_ajaran" id="tahun_ajaran" 
                             class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white transition">
-                        @foreach($termins as $t)
-                            <option value="{{ $t->id }}" 
-                                    data-semester="{{ $t->tipe_semester }}"
-                                    data-tahun-semester="{{ $t->kode_tahun_semester }}"
-                                    data-nomor="{{ $t->nomor }}"
-                                    data-is-aktif="{{ $t->is_aktif ? '1' : '0' }}"
-                                    data-nama="{{ $t->nama }}"
-                                    {{ $defaultTerminId == $t->id ? 'selected' : '' }}>
-                                {{ $t->nama }} ({{ $t->kode_tahun_semester }}){{ $t->is_aktif ? ' • AKTIF' : '' }}
+                        @foreach($daftarTahunAjaran as $th)
+                            <option value="{{ $th }}" {{ old('tahun_ajaran', $modul->tahun_ajaran ?? $activeTahunAjaran) === $th ? 'selected' : '' }}>
+                                T.A. {{ $th }} {{ $th === $activeTahunAjaran ? '• Aktif' : '' }}
                             </option>
                         @endforeach
                     </select>
                 </div>
 
-                <div>
-                    <label for="tahun_semester" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
-                        Tahun Semester <span class="text-rose-500">*</span>
-                    </label>
-                    <input type="text" name="tahun_semester" id="tahun_semester" required value="{{ old('tahun_semester', $modul->kode_tahun_semester) }}"
-                           placeholder="Contoh: 2026.1, 2026.2"
-                           class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-bold text-brand-700 focus:outline-none focus:border-brand-500 focus:bg-white transition">
-                </div>
+                <div class="sm:col-span-2" 
+                     x-data="{
+                         selectedNumbers: [{{ str_contains(old('termin', $modul->termin ?? 'Termin 4'), '1') ? '1,' : '' }}{{ str_contains(old('termin', $modul->termin ?? 'Termin 4'), '2') ? '2,' : '' }}{{ str_contains(old('termin', $modul->termin ?? 'Termin 4'), '3') ? '3,' : '' }}{{ str_contains(old('termin', $modul->termin ?? 'Termin 4'), '4') ? '4' : '' }}].filter(n => n),
+                         terminLabel: '{{ old('termin', $modul->termin ?? 'Termin 4') }}',
+                         init() {
+                             if (this.selectedNumbers.length === 0) {
+                                 this.parseFromLabel(this.terminLabel);
+                             }
+                         },
+                         parseFromLabel(label) {
+                             if (!label) return;
+                             this.selectedNumbers = [];
+                             for (let i = 1; i <= 4; i++) {
+                                 if (label.includes(i.toString())) {
+                                     this.selectedNumbers.push(i);
+                                 }
+                             }
+                             if (this.selectedNumbers.length === 0) this.selectedNumbers = [4];
+                         },
+                         toggleNum(num) {
+                             if (this.selectedNumbers.includes(num)) {
+                                 this.selectedNumbers = this.selectedNumbers.filter(n => n !== num);
+                             } else {
+                                 this.selectedNumbers.push(num);
+                             }
+                             this.selectedNumbers.sort((a, b) => a - b);
+                             this.generateLabel();
+                         },
+                         setRange(start, end) {
+                             this.selectedNumbers = [];
+                             for (let i = start; i <= end; i++) {
+                                 this.selectedNumbers.push(i);
+                             }
+                             this.generateLabel();
+                         },
+                         generateLabel() {
+                             if (this.selectedNumbers.length === 0) {
+                                 this.terminLabel = 'Lintas Termin';
+                             } else if (this.selectedNumbers.length === 1) {
+                                 this.terminLabel = 'Termin ' + this.selectedNumbers[0];
+                             } else if (this.selectedNumbers.length === 4) {
+                                 this.terminLabel = 'Termin 1 - 4 (Sepanjang Semester)';
+                             } else {
+                                 const isContiguous = this.selectedNumbers.every((val, idx, arr) => idx === 0 || val === arr[idx - 1] + 1);
+                                 if (isContiguous) {
+                                     this.terminLabel = 'Termin ' + this.selectedNumbers[0] + ' - ' + this.selectedNumbers[this.selectedNumbers.length - 1];
+                                 } else {
+                                     this.terminLabel = 'Termin ' + this.selectedNumbers.join(', ');
+                                 }
+                             }
+                         }
+                     }">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                            Perkiraan Periode Termin Modul <span class="text-rose-500">*</span>
+                        </label>
+                        <span class="text-[10px] text-slate-400 font-medium">Bisa multi-termin / antara termin</span>
+                    </div>
 
-                <div>
-                    <label for="semester" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
-                        Semester Akademik <span class="text-rose-500">*</span>
-                    </label>
-                    <input type="text" name="semester" id="semester" required value="{{ old('semester', $modul->semester) }}"
-                           class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                    <!-- Pilihan Ceklis Termin (Bisa Lebih Dari 1) -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
+                        <template x-for="n in [1, 2, 3, 4]" :key="n">
+                            <button type="button" @click="toggleNum(n)"
+                                    :class="selectedNumbers.includes(n) ? 'bg-brand-50 border-brand-500 text-brand-700 ring-1 ring-brand-500 shadow-2xs' : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'"
+                                    class="p-2.5 border rounded-xl font-bold text-xs flex items-center justify-between transition cursor-pointer text-left">
+                                <span x-text="'Termin ' + n"></span>
+                                <i class="bi" :class="selectedNumbers.includes(n) ? 'bi-check-circle-fill text-brand-600' : 'bi-circle text-slate-300'"></i>
+                            </button>
+                        </template>
+                    </div>
+
+                    <!-- Preset Cepat Rentang Termin -->
+                    <div class="flex items-center gap-1.5 flex-wrap mb-2">
+                        <span class="text-[11px] font-semibold text-slate-400">Pilihan Cepat:</span>
+                        <button type="button" @click="setRange(1, 2)" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 border border-slate-200 transition">
+                            Termin 1 - 2
+                        </button>
+                        <button type="button" @click="setRange(2, 3)" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 border border-slate-200 transition">
+                            Termin 2 - 3
+                        </button>
+                        <button type="button" @click="setRange(3, 4)" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 border border-slate-200 transition">
+                            Termin 3 - 4
+                        </button>
+                        <button type="button" @click="setRange(1, 4)" class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 border border-slate-200 transition">
+                            Sepanjang Semester (1 - 4)
+                        </button>
+                    </div>
+
+                    <!-- Label Hasil Penanda Termin (Bisa Diedit Manual) -->
+                    <div class="relative">
+                        <input type="text" name="termin" id="termin" x-model="terminLabel" required
+                               placeholder="Contoh: Termin 2 - 3, Termin 4"
+                               class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                        <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 text-xs">
+                            <i class="bi bi-tag-fill text-brand-500"></i>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">
+                        Termin di sini hanya sebagai penanda perkiraan periode (misal: dapat berada di antara Termin 2 & 3). Penjadwalan riil tetap mengikuti tanggal kalender.
+                    </p>
                 </div>
+                <input type="hidden" name="semester" id="semester" value="{{ old('semester', $modul->semester ?: ('Semester ' . $modul->tipe_semester)) }}">
+                <input type="hidden" name="tahun_semester" id="tahun_semester" value="{{ old('tahun_semester', $modul->tahun_semester ?? '') }}">
             </div>
 
             <!-- Warna Tampilan & Koordinator -->
@@ -158,19 +224,100 @@
                     </div>
                 </div>
 
-                <div>
-                    <label for="koordinator_id" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
-                        Dosen Koordinator Modul
-                    </label>
-                    <select name="koordinator_id" id="koordinator_id"
-                            class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white transition">
-                        <option value="">-- Pilih Dosen Koordinator --</option>
-                        @foreach($dosens as $dosen)
-                            <option value="{{ $dosen->id }}" {{ old('koordinator_id', $modul->koordinator_id) == $dosen->id ? 'selected' : '' }}>
-                                [{{ $dosen->kode }}] {{ $dosen->nama }}
-                            </option>
-                        @endforeach
-                    </select>
+                <!-- PJ Modul (Penanggung Jawab Modul - Bisa Lebih Dari 1 Orang) -->
+                @php
+                    $initialPj = old('pj_modul', $modul->pj_modul ?: ($modul->koordinator ? $modul->koordinator->kode : ''));
+                @endphp
+                <div x-data="pjModulPicker(@js($dosens->map(fn($d) => ['id' => $d->id, 'kode' => $d->kode, 'nama' => $d->nama])), @js($initialPj))" 
+                     class="relative">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                            PJ Modul (Penanggung Jawab)
+                        </label>
+                        <span class="text-[10px] font-bold text-brand-600 bg-brand-50 border border-brand-200 px-2 py-0.5 rounded-full">
+                            Bisa lebih dari 1 orang
+                        </span>
+                    </div>
+
+                    <!-- Hidden Input untuk kirim string koma (contoh: "IF, EFI") -->
+                    <input type="hidden" name="pj_modul" :value="selected.join(', ')">
+
+                    <div class="space-y-2">
+                        <!-- Trigger Dropdown Pencarian PJ Modul -->
+                        <div class="relative">
+                            <div @click="toggle()"
+                                 role="button"
+                                 tabindex="0"
+                                 class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm flex items-center justify-between text-left transition cursor-pointer select-none hover:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10"
+                                 :class="isOpen ? 'bg-white border-brand-500 ring-4 ring-brand-500/10' : 'bg-slate-50 hover:bg-white'">
+                                <span class="text-slate-500 text-xs font-medium">+ Tambah PJ Modul dari Data Dosen...</span>
+                                <i class="bi bi-chevron-down text-xs text-slate-400 transition-transform duration-200" :class="isOpen ? 'rotate-180 text-brand-600' : ''"></i>
+                            </div>
+
+                            <!-- Dropdown Panel Pencarian -->
+                            <div x-cloak x-show="isOpen" @click.outside="isOpen = false"
+                                 x-transition:enter="transition ease-out duration-100"
+                                 x-transition:enter-start="transform opacity-0 scale-95"
+                                 x-transition:enter-end="transform opacity-100 scale-100"
+                                 x-transition:leave="transition ease-in duration-75"
+                                 x-transition:leave-start="transform opacity-100 scale-100"
+                                 x-transition:leave-end="transform opacity-0 scale-95"
+                                 class="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 p-2.5 z-50 space-y-2 max-h-64 overflow-hidden flex flex-col">
+                                
+                                <div class="relative shrink-0">
+                                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs">
+                                        <i class="bi bi-search"></i>
+                                    </div>
+                                    <input type="text" x-ref="pjSearchInput" x-model="search"
+                                           placeholder="Ketik inisial atau nama dosen PJ Modul..."
+                                           class="w-full pl-9 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                                    <button type="button" x-show="search" @click="search = ''; $refs.pjSearchInput.focus()"
+                                            class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
+
+                                <div class="overflow-y-auto space-y-1 max-h-48 pr-0.5">
+                                    <template x-for="d in filteredDosens" :key="d.id">
+                                        <div @click="toggleDosen(d.kode)"
+                                             class="p-2 rounded-xl text-xs cursor-pointer flex items-center justify-between transition hover:bg-slate-50 border border-transparent hover:border-slate-100"
+                                             :class="isSelected(d.kode) ? 'bg-brand-50/80 border-brand-200 text-brand-900 font-bold' : 'text-slate-700'">
+                                            <div class="flex items-center gap-2 truncate">
+                                                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded border shadow-2xs shrink-0"
+                                                      :class="isSelected(d.kode) ? 'bg-brand-600 text-white border-brand-600' : 'bg-slate-100 text-slate-700 border-slate-200'"
+                                                      x-text="'[' + d.kode + ']'"></span>
+                                                <span class="truncate" x-text="d.nama"></span>
+                                            </div>
+                                            <i x-show="isSelected(d.kode)" class="bi bi-check-lg text-brand-600 font-bold ml-2 shrink-0"></i>
+                                        </div>
+                                    </template>
+                                    <div x-show="filteredDosens.length === 0" class="py-3 text-center text-slate-400 italic text-xs">
+                                        Tidak ada dosen cocok
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Badge Daftar PJ Modul Terpilih -->
+                        <div x-show="selected.length > 0" class="flex flex-wrap gap-1.5 pt-1">
+                            <template x-for="(code, idx) in selected" :key="code">
+                                <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200 shadow-2xs">
+                                    <span class="font-bold text-emerald-700 font-mono text-[11px]" x-text="'[' + code + ']'"></span>
+                                    <span class="truncate max-w-[180px]" x-text="getDosenName(code)"></span>
+                                    <button type="button" @click="remove(code)" 
+                                            class="w-4 h-4 rounded-md hover:bg-emerald-200/60 text-emerald-600 hover:text-emerald-900 flex items-center justify-center transition">
+                                        <i class="bi bi-x text-xs"></i>
+                                    </button>
+                                </span>
+                            </template>
+                        </div>
+                        <div x-show="selected.length === 0" class="text-[11px] text-slate-400 italic">
+                            Belum ada PJ Modul dipilih.
+                        </div>
+                    </div>
+                    <span class="text-[11px] text-slate-500 mt-1 block">
+                        PJ Modul mengoordinasikan modul (bisa lebih dari 1 orang) dan belum tentu mengajar sesi jadwal.
+                    </span>
                 </div>
             </div>
 
@@ -203,10 +350,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const radioGanjil = document.querySelector('input[name="tipe_semester"][value="Ganjil"]');
     const radioGenap = document.querySelector('input[name="tipe_semester"][value="Genap"]');
-    const terminSelect = document.getElementById('termin_id');
-    const tahunSemesterInput = document.getElementById('tahun_semester');
     const semesterInput = document.getElementById('semester');
-    const badgeAktif = document.getElementById('terminBadgeAktif');
     const warnaInput = document.getElementById('warna');
     const warnaHex = document.getElementById('warnaHex');
 
@@ -216,97 +360,65 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    function getSelectedSemester() {
+    function syncSemester() {
+        if (!semesterInput) return;
         const checked = document.querySelector('input[name="tipe_semester"]:checked');
-        return checked ? checked.value : 'Ganjil';
+        const val = checked ? checked.value : 'Ganjil';
+        semesterInput.value = 'Semester ' + val;
     }
 
-    function filterTermins(preferSelectedId = null) {
-        if (!terminSelect) return;
-        const currentSemester = getSelectedSemester();
-        const options = Array.from(terminSelect.options);
-
-        let firstVisible = null;
-        let activeOption = null;
-        let termin4Option = null;
-        let matchingOption = null;
-
-        options.forEach(opt => {
-            const optSemester = opt.getAttribute('data-semester');
-            const isMatch = (optSemester === currentSemester);
-            
-            if (isMatch) {
-                opt.hidden = false;
-                opt.disabled = false;
-                if (!firstVisible) firstVisible = opt;
-                if (opt.getAttribute('data-is-aktif') === '1') {
-                    activeOption = opt;
-                }
-                if (opt.getAttribute('data-nomor') === '4') {
-                    termin4Option = opt;
-                }
-                if (preferSelectedId && opt.value == preferSelectedId) {
-                    matchingOption = opt;
-                }
-            } else {
-                opt.hidden = true;
-                opt.disabled = true;
-                if (opt.selected) {
-                    opt.selected = false;
-                }
-            }
-        });
-
-        // Tentukan option mana yang dipilih
-        let toSelect = matchingOption || activeOption || termin4Option || firstVisible;
-        if (toSelect) {
-            terminSelect.value = toSelect.value;
-        }
-
-        updateLinkedFields();
-    }
-
-    function updateLinkedFields() {
-        if (!terminSelect) return;
-        const selected = terminSelect.selectedOptions[0];
-        if (!selected) return;
-
-        const currentSemester = getSelectedSemester();
-        const tahunSemester = selected.getAttribute('data-tahun-semester') || (currentSemester === 'Genap' ? '2026.2' : '2026.1');
-        const isAktif = selected.getAttribute('data-is-aktif') === '1';
-
-        if (tahunSemesterInput) {
-            tahunSemesterInput.value = tahunSemester;
-        }
-        if (semesterInput) {
-            semesterInput.value = currentSemester === 'Genap' ? 'Semester Genap 2026/2027' : 'Semester Ganjil 2026/2027';
-        }
-        if (badgeAktif) {
-            if (isAktif) {
-                badgeAktif.className = 'text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1';
-                badgeAktif.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Termin Aktif';
-            } else {
-                badgeAktif.className = 'text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1';
-                badgeAktif.innerHTML = 'Tersedia di Semester';
-            }
-        }
-    }
-
-    // Initial run with existing selected value
-    const initialSelectedId = terminSelect ? terminSelect.value : null;
-    filterTermins(initialSelectedId);
-
-    // Event listeners
-    if (radioGanjil) {
-        radioGanjil.addEventListener('change', () => filterTermins());
-    }
-    if (radioGenap) {
-        radioGenap.addEventListener('change', () => filterTermins());
-    }
-    if (terminSelect) {
-        terminSelect.addEventListener('change', updateLinkedFields);
-    }
+    if (radioGanjil) radioGanjil.addEventListener('change', syncSemester);
+    if (radioGenap) radioGenap.addEventListener('change', syncSemester);
 });
+
+function pjModulPicker(dosenList, initialValue = '') {
+    return {
+        dosenList: dosenList || [],
+        selected: initialValue ? initialValue.split(',').map(s => s.trim()).filter(Boolean) : [],
+        search: '',
+        isOpen: false,
+
+        get filteredDosens() {
+            if (!this.search.trim()) return this.dosenList;
+            const q = this.search.toLowerCase().trim();
+            return this.dosenList.filter(d => 
+                (d.kode && d.kode.toLowerCase().includes(q)) ||
+                (d.nama && d.nama.toLowerCase().includes(q))
+            );
+        },
+
+        isSelected(kode) {
+            return this.selected.some(c => c.toUpperCase() === kode.toUpperCase());
+        },
+
+        toggleDosen(kode) {
+            if (this.isSelected(kode)) {
+                this.remove(kode);
+            } else {
+                this.selected.push(kode);
+            }
+        },
+
+        remove(kode) {
+            this.selected = this.selected.filter(c => c.toUpperCase() !== kode.toUpperCase());
+        },
+
+        getDosenName(code) {
+            const found = this.dosenList.find(d => d.kode.toUpperCase() === code.toUpperCase());
+            return found ? found.nama : code;
+        },
+
+        toggle() {
+            this.isOpen = !this.isOpen;
+            if (this.isOpen) {
+                this.search = '';
+                this.$nextTick(() => {
+                    if (this.$refs.pjSearchInput) this.$refs.pjSearchInput.focus();
+                });
+            }
+        }
+    };
+}
 </script>
 @endpush
 @endsection

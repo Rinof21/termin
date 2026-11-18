@@ -4,9 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Dosen;
 use App\Models\Jadwal;
+use App\Models\JadwalHistory;
 use App\Models\MataKuliah;
 use App\Models\Modul;
+use App\Models\Ruangan;
+use App\Models\Semester;
 use App\Models\Setting;
+use App\Models\Termin;
+use App\Support\AcademicContext;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -17,7 +22,7 @@ class JadwalController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:lihat-jadwal', only: ['index', 'table', 'matrix', 'events', 'show']),
+            new Middleware('permission:lihat-jadwal', only: ['index', 'table', 'matrix', 'events', 'show', 'modulesForDate', 'checkConflictApi']),
             new Middleware('permission:tambah-jadwal', only: ['create', 'store']),
             new Middleware('permission:ubah-jadwal', only: ['edit', 'update']),
             new Middleware('permission:hapus-jadwal', only: ['destroy', 'bulkDelete', 'restore', 'forceDelete', 'bulkRestore', 'bulkForceDelete', 'emptyTrash']),
@@ -29,18 +34,34 @@ class JadwalController extends Controller implements HasMiddleware
      */
     public function index(Request $request)
     {
-        $activeSemester = Setting::getActiveSemester();
-        $moduls = Modul::where('tipe_semester', $activeSemester)->orderBy('nama')->get();
+        $tanggal = $request->query('tanggal');
+        $activeTermin = AcademicContext::getActiveTermin();
+        if (!$tanggal && $activeTermin && $activeTermin->tanggal_mulai) {
+            $tanggal = $activeTermin->tanggal_mulai->format('Y-m-d');
+        } elseif (!$tanggal) {
+            $tanggal = date('Y-m-d');
+        }
+
+        $activeSemester = AcademicContext::getActiveSemester();
+        $activeTahunAjaran = AcademicContext::getTahunAjaranForDate($tanggal) ?: AcademicContext::getActiveTahunAjaran();
+
+        // Modul yang tampil adalah modul yang berada pada jangkauan tahun ajaran berdasarkan tanggal
+        $moduls = AcademicContext::getModulsForDate($tanggal, $activeSemester);
         $dosens = Dosen::orderBy('nama')->get();
-        $kelompoks = Jadwal::whereHas('modul', function ($q) use ($activeSemester) {
+        $kelompoks = Jadwal::whereHas('modul', function ($q) use ($activeSemester, $activeTahunAjaran) {
                 $q->where('tipe_semester', $activeSemester);
+                if ($activeTahunAjaran) {
+                    $q->where(function ($mq) use ($activeTahunAjaran) {
+                        $mq->where('tahun_ajaran', $activeTahunAjaran)->orWhereNull('tahun_ajaran');
+                    });
+                }
             })
             ->whereNotNull('kelompok')
             ->distinct()
             ->pluck('kelompok')
             ->all();
 
-        return view('admin.jadwals.calendar', compact('moduls', 'dosens', 'kelompoks', 'activeSemester'));
+        return view('admin.jadwals.calendar', compact('moduls', 'dosens', 'kelompoks', 'activeSemester', 'activeTahunAjaran', 'tanggal'));
     }
 
     /**
@@ -52,7 +73,7 @@ class JadwalController extends Controller implements HasMiddleware
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $tanggal = $request->query('tanggal');
-        $activeSemester = Setting::getActiveSemester();
+        $activeSemester = AcademicContext::getActiveSemester();
         $semesterFilter = $request->query('semester', $activeSemester);
         $status = $request->query('status', 'active');
 
@@ -106,11 +127,7 @@ class JadwalController extends Controller implements HasMiddleware
             ->paginate(15)
             ->withQueryString();
 
-        $moduls = Modul::when($semesterFilter && $semesterFilter !== 'Semua', function ($q) use ($semesterFilter) {
-                return $q->where('tipe_semester', $semesterFilter);
-            })
-            ->orderBy('nama')
-            ->get();
+        $moduls = AcademicContext::getModulsForDate($tanggal, $semesterFilter);
 
         $dosens = Dosen::orderBy('nama')->get();
 
@@ -128,28 +145,86 @@ class JadwalController extends Controller implements HasMiddleware
         \Carbon\Carbon::setLocale('id');
         app()->setLocale('id');
 
-        $activeSemester = Setting::getActiveSemester();
+        $activeSemester = AcademicContext::getActiveSemester();
         $semesterFilter = $request->query('semester', $activeSemester);
         $terminId = $request->query('termin_id');
         // Default tercentang: Pisah kolom per kelompok A.1 / A.2
         $splitKelompok = $request->boolean('split_kelompok', true);
 
-        // Ambil Termin yang sesuai
-        if ($terminId) {
+        $daySlugMap = [
+            Carbon::MONDAY => 'senin',
+            Carbon::TUESDAY => 'selasa',
+            Carbon::WEDNESDAY => 'rabu',
+            Carbon::THURSDAY => 'kamis',
+            Carbon::FRIDAY => 'jumat',
+            Carbon::SATURDAY => 'sabtu',
+            Carbon::SUNDAY => 'senin',
+        ];
+
+        // 1. Periksa apakah ada parameter tanggal (misal dari klik kalender / navigasi tanggal)
+        $targetDateStr = null;
+        $targetDateObj = null;
+        if ($request->filled('tanggal')) {
+            try {
+                $targetDateObj = Carbon::parse($request->query('tanggal'));
+                $targetDateStr = $targetDateObj->format('Y-m-d');
+                $detectedSemester = AcademicContext::getSemesterTipeForDate($targetDateStr);
+                if ($detectedSemester && !$request->has('semester')) {
+                    $semesterFilter = $detectedSemester;
+                }
+            } catch (\Exception $e) {}
+        }
+
+        // 2. Tentukan Termin:
+        // Prioritas 1: Berdasarkan targetDateStr jika ada (mencari termin yang menaungi tanggal ini dan semester terpilih)
+        $currentTermin = null;
+        if ($targetDateStr) {
+            $currentTermin = \App\Models\Termin::where('tanggal_mulai', '<=', $targetDateStr)
+                ->where('tanggal_selesai', '>=', $targetDateStr)
+                ->where('tipe_semester', $semesterFilter)
+                ->orderByDesc('is_aktif')
+                ->first();
+
+            if (!$currentTermin) {
+                $currentTermin = \App\Models\Termin::where('tanggal_mulai', '<=', $targetDateStr)
+                    ->where('tanggal_selesai', '>=', $targetDateStr)
+                    ->orderByDesc('is_aktif')
+                    ->first();
+                if ($currentTermin && !$request->has('semester')) {
+                    $semesterFilter = $currentTermin->tipe_semester;
+                }
+            }
+
+            if ($currentTermin) {
+                $terminId = $currentTermin->id;
+            }
+        }
+
+        // Prioritas 2: Berdasarkan termin_id jika diberikan
+        if (!$currentTermin && $terminId) {
             $currentTermin = \App\Models\Termin::find($terminId);
-        } else {
+            if ($currentTermin) {
+                $semesterFilter = $currentTermin->tipe_semester;
+            }
+        }
+
+        // Prioritas 3: Default termin aktif pada semester terpilih
+        if (!$currentTermin) {
             $currentTermin = \App\Models\Termin::where('tipe_semester', $semesterFilter)
                 ->where('is_aktif', true)
                 ->first()
                 ?: \App\Models\Termin::where('tipe_semester', $semesterFilter)->first();
+            if ($currentTermin) {
+                $terminId = $currentTermin->id;
+            }
         }
 
         $termins = \App\Models\Termin::where('tipe_semester', $semesterFilter)->orderBy('nomor')->get();
 
-        // Ambil Daftar Minggu
+        // 3. Ambil Daftar Minggu dari termin yang terpilih
         $daftarMinggu = $currentTermin ? $currentTermin->daftar_minggu : [];
         if (empty($daftarMinggu)) {
-            $startFallback = Carbon::now()->startOfWeek(Carbon::MONDAY);
+            $startFallback = $targetDateObj ? (clone $targetDateObj)->startOfWeek(Carbon::MONDAY) : Carbon::now()->startOfWeek(Carbon::MONDAY);
             for ($i = 1; $i <= 6; $i++) {
                 $ws = (clone $startFallback)->addWeeks($i - 1);
                 $we = (clone $ws)->addDays(5);
@@ -163,19 +238,9 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
-        // --- DETEKSI TANGGAL HARI INI (TODAY) SECARA OTOMATIS ---
+        // 4. Deteksi tanggal hari ini (today) jika hari ini berada di termin ini
         $today = Carbon::today();
         $todayDateStr = $today->format('Y-m-d');
-
-        $daySlugMap = [
-            Carbon::MONDAY => 'senin',
-            Carbon::TUESDAY => 'selasa',
-            Carbon::WEDNESDAY => 'rabu',
-            Carbon::THURSDAY => 'kamis',
-            Carbon::FRIDAY => 'jumat',
-            Carbon::SATURDAY => 'sabtu',
-            Carbon::SUNDAY => 'senin',
-        ];
 
         $defaultMingguNomor = 1;
         $defaultHariSlug = 'senin';
@@ -190,47 +255,30 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
-        // Tentukan nomor minggu aktif
-        $mingguNomor = $request->has('minggu') ? (int) $request->query('minggu') : $defaultMingguNomor;
+        // 5. Tentukan nomor minggu aktif
+        if ($request->has('minggu')) {
+            $mingguNomor = (int) $request->query('minggu');
+        } elseif ($targetDateStr) {
+            $mingguNomor = 1;
+            foreach ($daftarMinggu as $m) {
+                if ($targetDateStr >= $m['tanggal_mulai'] && $targetDateStr <= $m['tanggal_selesai']) {
+                    $mingguNomor = (int) $m['nomor'];
+                    break;
+                }
+            }
+        } else {
+            $mingguNomor = $defaultMingguNomor;
+        }
 
-        // Tentukan hari aktif: jika ada di request pakai itu, jika tidak ada dan ini minggu hari ini pakai hari ini
+        // 6. Tentukan hari aktif
         if ($request->has('hari')) {
             $hariSlug = $request->query('hari');
+        } elseif ($targetDateObj && !$request->has('hari')) {
+            $hariSlug = $daySlugMap[$targetDateObj->dayOfWeek] ?? 'senin';
         } elseif ($mingguNomor === $defaultMingguNomor && $todayInTermin) {
             $hariSlug = $defaultHariSlug;
         } else {
             $hariSlug = 'senin';
-        }
-
-        // --- DUKUNGAN KLIK KOTAK TANGGAL DARI KALENDER: ?tanggal=YYYY-MM-DD ---
-        if ($request->has('tanggal') && !empty($request->query('tanggal'))) {
-            try {
-                $targetDate = Carbon::parse($request->query('tanggal'));
-                $targetDateStr = $targetDate->format('Y-m-d');
-
-                $matchingTermin = \App\Models\Termin::where('tipe_semester', $semesterFilter)
-                    ->where('tanggal_mulai', '<=', $targetDateStr)
-                    ->where('tanggal_selesai', '>=', $targetDateStr)
-                    ->first();
-                if ($matchingTermin) {
-                    $currentTermin = $matchingTermin;
-                    $daftarMinggu = $currentTermin->daftar_minggu;
-                }
-
-                foreach ($daftarMinggu as $m) {
-                    if ($targetDateStr >= $m['tanggal_mulai'] && $targetDateStr <= $m['tanggal_selesai']) {
-                        $mingguNomor = (int) $m['nomor'];
-                        break;
-                    }
-                }
-
-                // Jika user tidak memilih 'hari' secara spesifik, gunakan hari dari tanggal kalender
-                if (!$request->has('hari')) {
-                    $hariSlug = $daySlugMap[$targetDate->dayOfWeek] ?? 'senin';
-                }
-            } catch (\Exception $e) {
-                // Abaikan jika format tidak valid
-            }
         }
 
         $selectedMinggu = collect($daftarMinggu)->firstWhere('nomor', $mingguNomor) ?: $daftarMinggu[0];
@@ -257,8 +305,8 @@ class JadwalController extends Controller implements HasMiddleware
         $selectedDay = collect($days)->firstWhere('slug', $hariSlug) ?: $days[0];
         $selectedDate = $selectedDay['date'];
 
-        // Ambil modul-modul pada semester terpilih
-        $moduls = Modul::where('tipe_semester', $semesterFilter)->orderBy('id')->get();
+        // Ambil modul-modul pada jangkauan tahun ajaran tanggal terpilih
+        $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter);
 
         // Susun Kolom Matriks: 1 Modul = 1 Kolom Murni (Persis sesuai jumlah data modul di aplikasi)
         $columns = [];
@@ -270,6 +318,12 @@ class JadwalController extends Controller implements HasMiddleware
                     ->whereNotIn('kelompok', ['Semua Kelompok', 'Semua', ''])
                     ->distinct()
                     ->pluck('kelompok')
+                    ->filter(function ($k) {
+                        $k = trim($k);
+                        // Abaikan gabungan seperti 'A.1 & A.2', 'A.1/A.2', 'A.1 dan A.2' agar tidak membuat kolom ketiga yang redundan
+                        return !str_contains($k, '&') && !str_contains($k, '/') && !str_contains(strtolower($k), 'dan');
+                    })
+                    ->values()
                     ->all();
 
                 if (!empty($kelompoksInDb)) {
@@ -457,14 +511,32 @@ class JadwalController extends Controller implements HasMiddleware
      */
     public function events(Request $request)
     {
-        $activeSemester = Setting::getActiveSemester();
+        $activeSemester = AcademicContext::getActiveSemester();
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $kelompok = $request->query('kelompok');
+        $start = $request->query('start');
+        $end = $request->query('end');
+
+        $referenceDate = $start ? Carbon::parse($start)->addDays(15)->format('Y-m-d') : date('Y-m-d');
+        $tahunAjaran = AcademicContext::getTahunAjaranForDate($referenceDate) ?: AcademicContext::getActiveTahunAjaran();
 
         $jadwals = Jadwal::with('modul', 'dosen')
-            ->whereHas('modul', function ($q) use ($activeSemester) {
-                $q->where('tipe_semester', $activeSemester);
+            ->when($start, function ($q, $start) {
+                return $q->whereDate('tanggal', '>=', substr($start, 0, 10));
+            })
+            ->when($end, function ($q, $end) {
+                return $q->whereDate('tanggal', '<=', substr($end, 0, 10));
+            })
+            ->when(!$modulId, function ($query) use ($activeSemester, $tahunAjaran) {
+                return $query->whereHas('modul', function ($q) use ($activeSemester, $tahunAjaran) {
+                    $q->where('tipe_semester', $activeSemester);
+                    if ($tahunAjaran) {
+                        $q->where(function ($mq) use ($tahunAjaran) {
+                            $mq->where('tahun_ajaran', $tahunAjaran)->orWhereNull('tahun_ajaran');
+                        });
+                    }
+                });
             })
             ->when($modulId, function ($query, $modulId) {
                 return $query->where('modul_id', $modulId);
@@ -543,8 +615,11 @@ class JadwalController extends Controller implements HasMiddleware
                     'dosen_inisial' => $dosenInisial,
                     'dosen_utama' => $dosenUtama,
                     'pendamping_list' => $pendampingList,
+                    'dosen_pengampu_list' => $j->dosen_pengampu_list,
                     'dosen_lengkap_text' => $dosenLengkapText,
                     'total_dosen_count' => $totalDosenCount,
+                    'pj_modul' => $j->pj_modul_formatted,
+                    'pj_modul_list' => $j->pj_modul_list->map(fn($p) => ['kode' => $p->kode, 'nama' => $p->nama])->values()->all(),
                     'jam' => substr($j->jam_mulai, 0, 5) . ' - ' . substr($j->jam_selesai, 0, 5) . ' WIB',
                     'tanggal_format' => $j->tanggal->translatedFormat('l, d F Y'),
                     'catatan' => $j->catatan ?? '-',
@@ -554,6 +629,69 @@ class JadwalController extends Controller implements HasMiddleware
         });
 
         return response()->json($events);
+    }
+
+    /**
+     * Endpoint API JSON untuk mengambil modul pada jangkauan tahun ajaran berdasarkan tanggal (misal saat kalender bergeser bulan).
+     */
+    public function modulesForDate(Request $request)
+    {
+        $date = $request->query('date', date('Y-m-d'));
+        $semester = $request->query('semester');
+
+        $tahunAjaran = AcademicContext::getTahunAjaranForDate($date) ?: AcademicContext::getActiveTahunAjaran();
+        $tipeSemester = $semester ?: (AcademicContext::getSemesterTipeForDate($date) ?: AcademicContext::getActiveSemester());
+
+        $moduls = AcademicContext::getModulsForDate($date, $tipeSemester);
+
+        // Cari Termin yang mencakup tanggal ini dan semester terpilih
+        $termin = Termin::whereDate('tanggal_mulai', '<=', $date)
+            ->whereDate('tanggal_selesai', '>=', $date)
+            ->where('tipe_semester', $tipeSemester)
+            ->orderByDesc('is_aktif')
+            ->first();
+
+        if (!$termin) {
+            $termin = Termin::whereDate('tanggal_mulai', '<=', $date)
+                ->whereDate('tanggal_selesai', '>=', $date)
+                ->orderByDesc('is_aktif')
+                ->first();
+        }
+
+        if (!$termin) {
+            $termin = Termin::where('tahun_ajaran', $tahunAjaran)
+                ->where('tipe_semester', $tipeSemester)
+                ->orderBy('nomor')
+                ->first();
+        }
+
+        $daftarMinggu = $termin ? $termin->daftar_minggu : [];
+
+        $semObj = Semester::where('tahun_ajaran', $tahunAjaran)
+            ->where('tipe', $tipeSemester)
+            ->first();
+        $tahunSemester = $semObj ? $semObj->kode : ($termin && $termin->tahun_semester ? $termin->tahun_semester : (substr($tahunAjaran, 0, 4) . ($tipeSemester === 'Genap' ? '.2' : '.1')));
+
+        return response()->json([
+            'date' => $date,
+            'tahun_ajaran' => $tahunAjaran,
+            'tahun_semester' => $tahunSemester,
+            'tipe_semester' => $tipeSemester,
+            'termin_id' => $termin ? $termin->id : null,
+            'termin_nama' => $termin ? $termin->nama : 'Termin',
+            'termin_nomor' => $termin ? $termin->nomor : 4,
+            'daftar_minggu' => $daftarMinggu,
+            'moduls' => $moduls->map(function ($m) {
+                return [
+                    'id' => $m->id,
+                    'kode' => $m->kode,
+                    'nama' => $m->nama,
+                    'warna' => $m->warna,
+                    'termin' => $m->termin,
+                    'tahun_ajaran' => $m->tahun_ajaran,
+                ];
+            })->values(),
+        ]);
     }
 
     /**
@@ -579,8 +717,29 @@ class JadwalController extends Controller implements HasMiddleware
      */
     public function create(Request $request)
     {
-        $activeSemester = Setting::getActiveSemester();
-        $moduls = Modul::where('tipe_semester', $activeSemester)
+        $tanggal = $request->query('tanggal', \Carbon\Carbon::today()->format('Y-m-d'));
+        $tahunAjaran = AcademicContext::getTahunAjaranForDate($tanggal) ?: AcademicContext::getActiveTahunAjaran();
+        
+        // Prioritas semester: dari query string eksplisit ?semester=, atau semester aktif di sistem
+        $activeSemester = $request->query('semester') ?: AcademicContext::getActiveSemester();
+
+        $presetModulId = $request->query('modul_id');
+        if ($presetModulId && ($pm = Modul::find($presetModulId))) {
+            if ($pm->tahun_ajaran) {
+                $tahunAjaran = $pm->tahun_ajaran;
+            }
+            if ($request->has('semester')) {
+                $activeSemester = $request->query('semester');
+            } elseif ($pm->tipe_semester === $activeSemester) {
+                $activeSemester = $pm->tipe_semester;
+            }
+        }
+
+        $moduls = Modul::where(function ($q) use ($tahunAjaran) {
+                $q->where('tahun_ajaran', $tahunAjaran)
+                  ->orWhereNull('tahun_ajaran');
+            })
+            ->where('tipe_semester', $activeSemester)
             ->with(['mataKuliahs' => function ($q) {
                 $q->orderBy('nama');
             }])
@@ -668,12 +827,24 @@ class JadwalController extends Controller implements HasMiddleware
             ];
         });
 
-        return view('admin.jadwals.create', compact('moduls', 'dosens', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'preset'));
+        $modulPjMap = $moduls->mapWithKeys(function ($m) {
+            return [
+                $m->id => $m->pj_modul_kodes,
+            ];
+        });
+
+        $ruangans = Ruangan::aktif()->orderBy('tipe')->orderBy('nama')->get();
+
+        return view('admin.jadwals.create', compact('moduls', 'dosens', 'ruangans', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'modulPjMap', 'preset'));
     }
 
     /**
-     * Memeriksa apakah terdapat bentrok jadwal untuk Dosen Pengampu Utama maupun Dosen Pendamping.
-     * Mengembalikan pesan error jika ditemukan bentrok, atau null jika tidak ada bentrok.
+     * Periksa bentrok jadwal perkuliahan secara komprehensif:
+     * 1. Bentrok Dosen (Utama & Pendamping)
+     * 2. Bentrok Ruangan
+     * 3. Bentrok Kelompok Mahasiswa (jika bukan pleno/semua kelompok)
+     *
+     * Mengembalikan pesan error jika ditemukan bentrok, atau null jika aman.
      */
     protected function checkDosenConflict(
         string $tanggal,
@@ -681,7 +852,9 @@ class JadwalController extends Controller implements HasMiddleware
         string $jamSelesai,
         ?int $dosenId,
         ?string $dosenPendamping,
-        ?int $excludeJadwalId = null
+        ?int $excludeJadwalId = null,
+        ?string $ruangan = null,
+        ?string $kelompok = null
     ): ?string {
         $jamMulai = substr($jamMulai, 0, 5);
         $jamSelesai = substr($jamSelesai, 0, 5);
@@ -721,8 +894,16 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
-        // Jika tidak ada dosen yang dipilih sama sekali, tidak ada bentrok dosen
-        if (empty($assignedDosenMap)) {
+        $cleanRuangan = $ruangan ? trim($ruangan) : null;
+        $ignoredRuangan = ['-', '', 'belum ditentukan', 'online', 'zoom', 'daring', 'mandiri'];
+        $shouldCheckRuangan = $cleanRuangan && !in_array(strtolower($cleanRuangan), $ignoredRuangan, true);
+
+        $cleanKelompok = $kelompok ? trim($kelompok) : null;
+        $ignoredKelompok = ['-', '', 'semua', 'semua kelompok', 'pleno', 'angkatan', 'seluruh'];
+        $shouldCheckKelompok = $cleanKelompok && !in_array(strtolower($cleanKelompok), $ignoredKelompok, true);
+
+        // Jika tidak ada dosen, ruangan, maupun kelompok yang perlu dicek, skip
+        if (empty($assignedDosenMap) && !$shouldCheckRuangan && !$shouldCheckKelompok) {
             return null;
         }
 
@@ -734,49 +915,66 @@ class JadwalController extends Controller implements HasMiddleware
             })
             ->get();
 
+        $formattedDate = Carbon::parse($tanggal)->translatedFormat('d F Y');
+
         foreach ($otherJadwals as $other) {
             $otherMulai = substr($other->jam_mulai, 0, 5);
             $otherSelesai = substr($other->jam_selesai, 0, 5);
 
             // Cek irisan waktu: overlap jika startA < endB && endA > startB
             if ($otherMulai < $jamSelesai && $otherSelesai > $jamMulai) {
-                // Kumpulkan dosen pada jadwal lain ini
-                $otherCodes = [];
+                $modulNama = $other->modul ? " (Modul: {$other->modul->nama})" : '';
 
-                if ($other->dosen) {
-                    $otherCodes[strtoupper(trim($other->dosen->kode))] = [
-                        'label' => "[{$other->dosen->kode}] {$other->dosen->nama}",
-                        'role' => 'Dosen Pengampu Utama',
-                    ];
-                } elseif ($other->dosen_id && ($od = $dosensById->get($other->dosen_id))) {
-                    $otherCodes[strtoupper(trim($od->kode))] = [
-                        'label' => "[{$od->kode}] {$od->nama}",
-                        'role' => 'Dosen Pengampu Utama',
-                    ];
+                // 1. Cek bentrok Ruangan
+                if ($shouldCheckRuangan && !empty($other->ruangan)) {
+                    if (strcasecmp(trim($other->ruangan), $cleanRuangan) === 0) {
+                        return "Jadwal bentrok! Ruangan '{$other->ruangan}' sudah digunakan untuk jadwal '{$other->nama_kuliah}'{$modulNama} pada hari {$formattedDate} jam {$otherMulai} - {$otherSelesai} WIB.";
+                    }
                 }
 
-                if (!empty($other->dosen_pendamping)) {
-                    $otherCo = array_filter(array_map('trim', explode(',', $other->dosen_pendamping)));
-                    foreach ($otherCo as $oc) {
-                        $ocUpper = strtoupper($oc);
-                        if (!isset($otherCodes[$ocUpper])) {
-                            $d = $dosensByKode->get($ocUpper);
-                            $otherCodes[$ocUpper] = [
-                                'label' => $d ? "[{$oc}] {$d->nama}" : "[{$oc}]",
-                                'role' => 'Dosen Pengampu',
-                            ];
+                // 2. Cek bentrok Dosen
+                if (!empty($assignedDosenMap)) {
+                    $otherCodes = [];
+
+                    if ($other->dosen) {
+                        $otherCodes[strtoupper(trim($other->dosen->kode))] = [
+                            'label' => "[{$other->dosen->kode}] {$other->dosen->nama}",
+                            'role' => 'Dosen Pengampu Utama',
+                        ];
+                    } elseif ($other->dosen_id && ($od = $dosensById->get($other->dosen_id))) {
+                        $otherCodes[strtoupper(trim($od->kode))] = [
+                            'label' => "[{$od->kode}] {$od->nama}",
+                            'role' => 'Dosen Pengampu Utama',
+                        ];
+                    }
+
+                    if (!empty($other->dosen_pendamping)) {
+                        $otherCo = array_filter(array_map('trim', explode(',', $other->dosen_pendamping)));
+                        foreach ($otherCo as $oc) {
+                            $ocUpper = strtoupper($oc);
+                            if (!isset($otherCodes[$ocUpper])) {
+                                $d = $dosensByKode->get($ocUpper);
+                                $otherCodes[$ocUpper] = [
+                                    'label' => $d ? "[{$oc}] {$d->nama}" : "[{$oc}]",
+                                    'role' => 'Dosen Pengampu',
+                                ];
+                            }
+                        }
+                    }
+
+                    // Cek apakah ada dosen yang bentrok
+                    foreach ($assignedDosenMap as $codeUpper => $assignedInfo) {
+                        if (isset($otherCodes[$codeUpper])) {
+                            $dosenLabel = $assignedInfo['label'];
+                            return "Jadwal bentrok! Dosen {$dosenLabel} sudah memiliki jadwal '{$other->nama_kuliah}'{$modulNama} pada hari {$formattedDate} jam {$otherMulai} - {$otherSelesai} WIB.";
                         }
                     }
                 }
 
-                // Cek apakah ada dosen yang bentrok
-                foreach ($assignedDosenMap as $codeUpper => $assignedInfo) {
-                    if (isset($otherCodes[$codeUpper])) {
-                        $dosenLabel = $assignedInfo['label'];
-                        $modulNama = $other->modul ? " (Modul: {$other->modul->nama})" : '';
-                        $formattedDate = Carbon::parse($tanggal)->translatedFormat('d F Y');
-
-                        return "Jadwal bentrok! Dosen {$dosenLabel} sudah memiliki jadwal '{$other->nama_kuliah}'{$modulNama} pada hari {$formattedDate} jam {$otherMulai} - {$otherSelesai} WIB.";
+                // 3. Cek bentrok Kelompok Mahasiswa
+                if ($shouldCheckKelompok && !empty($other->kelompok)) {
+                    if (strcasecmp(trim($other->kelompok), $cleanKelompok) === 0) {
+                        return "Jadwal bentrok! Kelompok Mahasiswa '{$other->kelompok}' sudah memiliki agenda '{$other->nama_kuliah}'{$modulNama} pada hari {$formattedDate} jam {$otherMulai} - {$otherSelesai} WIB.";
                     }
                 }
             }
@@ -786,13 +984,50 @@ class JadwalController extends Controller implements HasMiddleware
     }
 
     /**
+     * Endpoint AJAX untuk mengecek bentrok jadwal secara real-time saat mengisi form.
+     */
+    public function checkConflictApi(Request $request)
+    {
+        $tanggal = $request->query('tanggal');
+        $jamMulai = $request->query('jam_mulai');
+        $jamSelesai = $request->query('jam_selesai');
+        $dosenId = $request->filled('dosen_id') ? (int) $request->query('dosen_id') : null;
+        $dosenPendamping = $request->query('dosen_pendamping');
+        $ruangan = $request->query('ruangan');
+        $kelompok = $request->query('kelompok');
+        $excludeId = $request->filled('exclude_id') ? (int) $request->query('exclude_id') : null;
+
+        if (!$tanggal || !$jamMulai || !$jamSelesai) {
+            return response()->json(['has_conflict' => false]);
+        }
+
+        $conflict = $this->checkDosenConflict(
+            $tanggal,
+            $jamMulai,
+            $jamSelesai,
+            $dosenId,
+            $dosenPendamping,
+            $excludeId,
+            $ruangan,
+            $kelompok
+        );
+
+        return response()->json([
+            'has_conflict' => !empty($conflict),
+            'message' => $conflict,
+        ]);
+    }
+
+    /**
      * Simpan jadwal baru.
      */
     public function store(Request $request)
     {
         $validated = $request->validate([
             'modul_id' => ['required', 'exists:moduls,id'],
+            'pj_modul' => ['nullable'],
             'dosen_id' => ['nullable', 'exists:dosens,id'],
+            'dosen_pengampu' => ['nullable'],
             'nama_kuliah' => ['required', 'string', 'max:255'],
             'tipe_kegiatan' => ['required', 'string', 'max:100'],
             'kelompok' => ['nullable', 'string', 'max:100'],
@@ -804,6 +1039,38 @@ class JadwalController extends Controller implements HasMiddleware
             'catatan' => ['nullable', 'string'],
         ]);
 
+        // Olah data pj_modul (bisa array atau string)
+        if (isset($validated['pj_modul'])) {
+            if (is_array($validated['pj_modul'])) {
+                $validated['pj_modul'] = implode(', ', array_filter(array_map('trim', $validated['pj_modul'])));
+            } else {
+                $validated['pj_modul'] = trim($validated['pj_modul']);
+            }
+        }
+        if (empty($validated['pj_modul']) && !empty($validated['modul_id'])) {
+            $mObj = Modul::find($validated['modul_id']);
+            if ($mObj && $mObj->pj_modul) {
+                $validated['pj_modul'] = $mObj->pj_modul;
+            }
+        }
+
+        // Jika dosen_pengampu dikirim (format multi-picker dosen mengajar)
+        if (!empty($validated['dosen_pengampu'])) {
+            $dpCodes = is_array($validated['dosen_pengampu']) 
+                ? $validated['dosen_pengampu'] 
+                : array_filter(array_map('trim', explode(',', $validated['dosen_pengampu'])));
+            
+            if (!empty($dpCodes)) {
+                $firstCode = array_shift($dpCodes);
+                $firstDosen = Dosen::where('kode', $firstCode)->first() ?: Dosen::where('id', $firstCode)->first();
+                if ($firstDosen) {
+                    $validated['dosen_id'] = $firstDosen->id;
+                }
+                $validated['dosen_pendamping'] = !empty($dpCodes) ? implode(', ', $dpCodes) : null;
+            }
+        }
+        unset($validated['dosen_pengampu']);
+
         // Bersihkan dosen pendamping jika ada duplikasi dengan dosen pengampu utama
         if (!empty($validated['dosen_id']) && !empty($validated['dosen_pendamping'])) {
             $primaryDosen = Dosen::find($validated['dosen_id']);
@@ -814,22 +1081,29 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
-        // Validasi bentrok jadwal dosen
+        // Validasi bentrok jadwal (Dosen & Ruangan)
         $conflict = $this->checkDosenConflict(
             $validated['tanggal'],
             $validated['jam_mulai'],
             $validated['jam_selesai'],
             $validated['dosen_id'] ?? null,
-            $validated['dosen_pendamping'] ?? null
+            $validated['dosen_pendamping'] ?? null,
+            null,
+            $validated['ruangan'] ?? null
         );
 
         if ($conflict) {
+            $errors = ['jam_mulai' => $conflict];
+            if (str_contains($conflict, 'Ruangan')) {
+                $errors['ruangan'] = $conflict;
+            }
+            if (str_contains($conflict, 'Dosen')) {
+                $errors['dosen_id'] = $conflict;
+            }
+
             return back()
                 ->withInput()
-                ->withErrors([
-                    'jam_mulai' => $conflict,
-                    'dosen_id' => $conflict,
-                ])
+                ->withErrors($errors)
                 ->with('error', $conflict);
         }
 
@@ -882,7 +1156,24 @@ class JadwalController extends Controller implements HasMiddleware
 
         $validated['mata_kuliah_id'] = $mataKuliah->id;
 
-        Jadwal::create($validated);
+        $jadwal = Jadwal::create($validated);
+
+        try {
+            JadwalHistory::create([
+                'jadwal_id' => $jadwal->id,
+                'user_id' => auth()->id(),
+                'user_name' => auth()->user() ? auth()->user()->name : 'Sistem / Admin',
+                'aksi' => 'dibuat',
+                'perubahan' => [
+                    'tanggal' => ['old' => null, 'new' => $jadwal->tanggal ? $jadwal->tanggal->format('Y-m-d') : null],
+                    'jam' => ['old' => null, 'new' => substr($jadwal->jam_mulai, 0, 5) . ' - ' . substr($jadwal->jam_selesai, 0, 5)],
+                    'ruangan' => ['old' => null, 'new' => $jadwal->ruangan ?: '-'],
+                    'dosen' => ['old' => null, 'new' => $jadwal->dosen ? "[{$jadwal->dosen->kode}] {$jadwal->dosen->nama}" : '-'],
+                ],
+                'keterangan' => 'Jadwal perkuliahan baru berhasil dibuat.',
+            ]);
+        } catch (\Exception $e) {
+        }
 
         return redirect()->route('admin.jadwals.index')
             ->with('success', "Jadwal kuliah berhasil ditambahkan ke kalender dan tersinkronkan ke Data Modul {$modul->nama}.");
@@ -893,8 +1184,16 @@ class JadwalController extends Controller implements HasMiddleware
      */
     public function edit(Jadwal $jadwal)
     {
-        $activeSemester = Setting::getActiveSemester();
-        $moduls = Modul::where('tipe_semester', $activeSemester)
+        $tanggal = $jadwal->tanggal ? $jadwal->tanggal->format('Y-m-d') : null;
+        $tahunAjaran = $jadwal->modul->tahun_ajaran 
+            ?? (AcademicContext::getTahunAjaranForDate($tanggal) ?: AcademicContext::getActiveTahunAjaran());
+        $activeSemester = $jadwal->modul->tipe_semester ?? AcademicContext::getActiveSemester();
+
+        $moduls = Modul::where(function ($q) use ($tahunAjaran) {
+                $q->where('tahun_ajaran', $tahunAjaran)
+                  ->orWhereNull('tahun_ajaran');
+            })
+            ->where('tipe_semester', $activeSemester)
             ->orWhere('id', $jadwal->modul_id)
             ->with(['mataKuliahs' => function ($q) {
                 $q->orderBy('nama');
@@ -929,7 +1228,16 @@ class JadwalController extends Controller implements HasMiddleware
             ];
         });
 
-        return view('admin.jadwals.edit', compact('jadwal', 'moduls', 'dosens', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap'));
+        $modulPjMap = $moduls->mapWithKeys(function ($m) {
+            return [
+                $m->id => $m->pj_modul_kodes,
+            ];
+        });
+
+        $ruangans = Ruangan::aktif()->orderBy('tipe')->orderBy('nama')->get();
+        $histories = $jadwal->histories()->latest()->get();
+
+        return view('admin.jadwals.edit', compact('jadwal', 'moduls', 'dosens', 'ruangans', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'modulPjMap', 'histories'));
     }
 
     /**
@@ -939,7 +1247,9 @@ class JadwalController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'modul_id' => ['required', 'exists:moduls,id'],
+            'pj_modul' => ['nullable'],
             'dosen_id' => ['nullable', 'exists:dosens,id'],
+            'dosen_pengampu' => ['nullable'],
             'nama_kuliah' => ['required', 'string', 'max:255'],
             'tipe_kegiatan' => ['required', 'string', 'max:100'],
             'kelompok' => ['nullable', 'string', 'max:100'],
@@ -949,7 +1259,43 @@ class JadwalController extends Controller implements HasMiddleware
             'jam_selesai' => ['required'],
             'dosen_pendamping' => ['nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string'],
+            'alasan_perubahan' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $alasanPerubahan = $validated['alasan_perubahan'] ?? null;
+        unset($validated['alasan_perubahan']);
+
+        // Olah data pj_modul (bisa array atau string)
+        if (isset($validated['pj_modul'])) {
+            if (is_array($validated['pj_modul'])) {
+                $validated['pj_modul'] = implode(', ', array_filter(array_map('trim', $validated['pj_modul'])));
+            } else {
+                $validated['pj_modul'] = trim($validated['pj_modul']);
+            }
+        }
+        if (empty($validated['pj_modul']) && !empty($validated['modul_id'])) {
+            $mObj = Modul::find($validated['modul_id']);
+            if ($mObj && $mObj->pj_modul) {
+                $validated['pj_modul'] = $mObj->pj_modul;
+            }
+        }
+
+        // Jika dosen_pengampu dikirim (format multi-picker dosen mengajar)
+        if (!empty($validated['dosen_pengampu'])) {
+            $dpCodes = is_array($validated['dosen_pengampu']) 
+                ? $validated['dosen_pengampu'] 
+                : array_filter(array_map('trim', explode(',', $validated['dosen_pengampu'])));
+            
+            if (!empty($dpCodes)) {
+                $firstCode = array_shift($dpCodes);
+                $firstDosen = Dosen::where('kode', $firstCode)->first() ?: Dosen::where('id', $firstCode)->first();
+                if ($firstDosen) {
+                    $validated['dosen_id'] = $firstDosen->id;
+                }
+                $validated['dosen_pendamping'] = !empty($dpCodes) ? implode(', ', $dpCodes) : null;
+            }
+        }
+        unset($validated['dosen_pengampu']);
 
         // Bersihkan dosen pendamping jika ada duplikasi dengan dosen pengampu utama
         if (!empty($validated['dosen_id']) && !empty($validated['dosen_pendamping'])) {
@@ -961,23 +1307,29 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
-        // Validasi bentrok jadwal dosen (kecualikan ID jadwal ini)
+        // Validasi bentrok jadwal (Dosen & Ruangan) - kecualikan ID jadwal ini
         $conflict = $this->checkDosenConflict(
             $validated['tanggal'],
             $validated['jam_mulai'],
             $validated['jam_selesai'],
             $validated['dosen_id'] ?? null,
             $validated['dosen_pendamping'] ?? null,
-            $jadwal->id
+            $jadwal->id,
+            $validated['ruangan'] ?? null
         );
 
         if ($conflict) {
+            $errors = ['jam_mulai' => $conflict];
+            if (str_contains($conflict, 'Ruangan')) {
+                $errors['ruangan'] = $conflict;
+            }
+            if (str_contains($conflict, 'Dosen')) {
+                $errors['dosen_id'] = $conflict;
+            }
+
             return back()
                 ->withInput()
-                ->withErrors([
-                    'jam_mulai' => $conflict,
-                    'dosen_id' => $conflict,
-                ])
+                ->withErrors($errors)
                 ->with('error', $conflict);
         }
 
@@ -1014,7 +1366,59 @@ class JadwalController extends Controller implements HasMiddleware
 
         $validated['mata_kuliah_id'] = $mataKuliah->id;
 
+        // Catat jejak perubahan sebelum update
+        $oldTanggal = $jadwal->tanggal ? $jadwal->tanggal->format('Y-m-d') : null;
+        $oldJamMulai = substr($jadwal->jam_mulai, 0, 5);
+        $oldJamSelesai = substr($jadwal->jam_selesai, 0, 5);
+        $oldRuangan = $jadwal->ruangan;
+        $oldDosenId = $jadwal->dosen_id;
+        $oldDosenText = $jadwal->dosen ? "[{$jadwal->dosen->kode}] {$jadwal->dosen->nama}" : '-';
+
+        $newJamMulai = substr($validated['jam_mulai'], 0, 5);
+        $newJamSelesai = substr($validated['jam_selesai'], 0, 5);
+
+        $isRescheduled = ($oldTanggal !== $validated['tanggal']) ||
+                         ($oldJamMulai !== $newJamMulai) ||
+                         ($oldJamSelesai !== $newJamSelesai);
+
+        $perubahan = [];
+        if ($oldTanggal !== $validated['tanggal']) {
+            $perubahan['tanggal'] = ['old' => $oldTanggal, 'new' => $validated['tanggal']];
+        }
+        if ($oldJamMulai !== $newJamMulai || $oldJamSelesai !== $newJamSelesai) {
+            $perubahan['jam'] = [
+                'old' => "{$oldJamMulai} - {$oldJamSelesai}",
+                'new' => "{$newJamMulai} - {$newJamSelesai}",
+            ];
+        }
+        if ($oldRuangan !== ($validated['ruangan'] ?? null)) {
+            $perubahan['ruangan'] = ['old' => $oldRuangan ?: '-', 'new' => $validated['ruangan'] ?: '-'];
+        }
+        if ($oldDosenId != ($validated['dosen_id'] ?? null)) {
+            $newD = !empty($validated['dosen_id']) ? Dosen::find($validated['dosen_id']) : null;
+            $perubahan['dosen'] = [
+                'old' => $oldDosenText,
+                'new' => $newD ? "[{$newD->kode}] {$newD->nama}" : '-',
+            ];
+        }
+
+        $aksi = $isRescheduled ? 'dijadwal_ulang' : 'diperbarui';
+
         $jadwal->update($validated);
+
+        if (!empty($perubahan) || !empty($alasanPerubahan)) {
+            try {
+                JadwalHistory::create([
+                    'jadwal_id' => $jadwal->id,
+                    'user_id' => auth()->id(),
+                    'user_name' => auth()->user() ? auth()->user()->name : 'Sistem / Admin',
+                    'aksi' => $aksi,
+                    'perubahan' => $perubahan,
+                    'keterangan' => $alasanPerubahan ?: ($isRescheduled ? 'Jadwal perkuliahan diatur ulang (Rescheduled).' : 'Pembaruan data jadwal perkuliahan.'),
+                ]);
+            } catch (\Exception $e) {
+            }
+        }
 
         return redirect()->route('admin.jadwals.index')
             ->with('success', 'Jadwal kuliah berhasil diperbarui dan tersinkronkan ke Data Modul.');
@@ -1026,6 +1430,21 @@ class JadwalController extends Controller implements HasMiddleware
     public function destroy(Jadwal $jadwal)
     {
         $nama = $jadwal->nama_kuliah;
+
+        try {
+            JadwalHistory::create([
+                'jadwal_id' => $jadwal->id,
+                'user_id' => auth()->id(),
+                'user_name' => auth()->user() ? auth()->user()->name : 'Sistem / Admin',
+                'aksi' => 'dihapus',
+                'perubahan' => [
+                    'status' => ['old' => 'Aktif', 'new' => 'Dihapus (Soft Delete)'],
+                ],
+                'keterangan' => "Jadwal '{$nama}' dipindahkan ke kotak sampah.",
+            ]);
+        } catch (\Exception $e) {
+        }
+
         $jadwal->delete();
 
         return back()->with('success', "Jadwal '{$nama}' berhasil dipindahkan ke kotak sampah (soft delete).");

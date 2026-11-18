@@ -26,7 +26,9 @@
     <!-- Kartu Formulir -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 md:p-8">
         <form action="{{ route('admin.jadwals.update', $jadwal->id) }}" method="POST" class="space-y-6"
-              x-data="jadwalFormApp(@js($modulMataKuliahMap ?? []), '{{ old('modul_id', $jadwal->modul_id) }}', '{{ old('nama_kuliah', $jadwal->nama_kuliah) }}')">
+              x-data="jadwalFormApp(@js($modulMataKuliahMap ?? []), @js($modulPjMap ?? []), '{{ old('modul_id', $jadwal->modul_id) }}', '{{ old('nama_kuliah', $jadwal->nama_kuliah) }}', {{ $jadwal->id }})"
+              @dosen-changed.window="checkConflict()"
+              @sesi-changed.window="checkConflict()">
             @csrf
             @method('PUT')
 
@@ -109,175 +111,86 @@
                 </div>
             </div>
 
-            <!-- Dosen Pengampu & Dosen Pendamping -->
+            <!-- Baris: PJ Modul & Dosen Pengampu -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Dosen Pengampu Utama (Bisa Dicari dengan Cara Diketik) -->
-                <div x-data="searchableDosenSelect(@js($dosens->map(fn($d) => ['id' => $d->id, 'kode' => $d->kode, 'nama' => $d->nama])), @js(old('dosen_id', $jadwal->dosen_id ?? '')))"
-                     @set-dosen-utama.window="selectById($event.detail)"
-                     class="relative">
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
-                        Dosen Pengampu Utama
-                    </label>
-
-                    <!-- Hidden Input untuk Dikirimkan Form -->
-                    <input type="hidden" name="dosen_id" id="dosen_id" :value="selectedId">
-
-                    <!-- Tombol Pemicu Dropdown -->
-                    <div class="relative">
-                        <div @click="toggle()"
-                             role="button"
-                             tabindex="0"
-                             class="w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm flex items-center justify-between text-left transition cursor-pointer select-none focus:outline-none focus:ring-4 focus:ring-brand-500/10 @error('dosen_id') border-rose-300 @else border-slate-200 @enderror"
-                             :class="isOpen ? 'bg-white border-brand-500 ring-4 ring-brand-500/10' : 'bg-slate-50 hover:bg-white'">
-                            <span class="truncate" 
-                                  :class="selectedId ? 'font-semibold text-slate-900' : 'text-slate-400'"
-                                  x-text="selectedLabel"></span>
-                            
-                            <div class="flex items-center gap-1 shrink-0 ml-2">
-                                <span role="button" x-show="selectedId" @click.stop="clear()" 
-                                      class="text-slate-400 hover:text-rose-600 p-0.5 rounded transition cursor-pointer" title="Kosongkan">
-                                    <i class="bi bi-x-circle-fill text-xs"></i>
-                                </span>
-                                <i class="bi bi-chevron-down text-xs text-slate-400 transition-transform duration-200" :class="isOpen ? 'rotate-180 text-brand-600' : ''"></i>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Dropdown Panel Pencarian -->
-                    <div x-cloak x-show="isOpen" @click.outside="isOpen = false"
-                         x-transition:enter="transition ease-out duration-100"
-                         x-transition:enter-start="transform opacity-0 scale-95"
-                         x-transition:enter-end="transform opacity-100 scale-100"
-                         x-transition:leave="transition ease-in duration-75"
-                         x-transition:leave-start="transform opacity-100 scale-100"
-                         x-transition:leave-end="transform opacity-0 scale-95"
-                         class="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 p-2.5 z-50 space-y-2">
-                        
-                        <!-- Input Pencarian (Ketik untuk Mencari) -->
-                        <div class="relative">
-                            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs">
-                                <i class="bi bi-search"></i>
-                            </div>
-                            <input type="text" x-ref="searchInput" x-model="search" @input="onSearchChange()"
-                                   placeholder="Ketik inisial [EFI] atau nama dosen..."
-                                   class="w-full pl-9 pr-7 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white transition">
-                            <button type="button" x-show="search" @click="search = ''; showCustomForm = false; $refs.searchInput.focus()"
-                                    class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-
-                        <!-- Tombol / Form Daftarkan Dosen Luar / Tidak Tetap -->
-                        <div x-show="search.trim().length > 0" class="pt-1">
-                            <div x-show="!showCustomForm" 
-                                 @click="openCustomForm()"
-                                 class="p-2.5 rounded-xl bg-indigo-50/90 hover:bg-indigo-100/90 border border-indigo-200/90 text-indigo-950 cursor-pointer transition flex items-center justify-between group shadow-2xs">
-                                <div class="flex items-center gap-2 truncate">
-                                    <span class="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs shrink-0 shadow-2xs">
-                                        <i class="bi bi-person-plus-fill"></i>
-                                    </span>
-                                    <div class="truncate text-left">
-                                        <span class="block text-[11px] font-bold text-indigo-950 truncate">
-                                            + Daftarkan Dosen Luar: "<span class="underline" x-text="search.trim()"></span>"
-                                        </span>
-                                        <span class="block text-[10px] text-indigo-600 font-normal">Klik untuk atur inisial & pilih langsung</span>
-                                    </div>
-                                </div>
-                                <span class="text-[10px] bg-white border border-indigo-200 text-indigo-700 font-bold px-2 py-0.5 rounded-md shrink-0 shadow-2xs">
-                                    Dosen Luar
-                                </span>
-                            </div>
-
-                            <!-- Form Inline Pendaftaran Dosen Luar -->
-                            <div x-show="showCustomForm" class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2 shadow-2xs">
-                                <div class="flex items-center justify-between text-[11px] font-bold text-indigo-950 pb-1 border-b border-indigo-200/60">
-                                    <span class="flex items-center gap-1.5">
-                                        <i class="bi bi-person-plus-fill text-indigo-600"></i>
-                                        Daftarkan Dosen Luar / Tidak Tetap
-                                    </span>
-                                    <button type="button" @click="showCustomForm = false" class="text-slate-400 hover:text-slate-600 text-xs">
-                                        <i class="bi bi-x-lg"></i>
-                                    </button>
-                                </div>
-                                <div class="grid grid-cols-12 gap-2">
-                                    <div class="col-span-4">
-                                        <label class="block text-[10px] font-bold uppercase text-indigo-700 mb-0.5">Inisial / Kode</label>
-                                        <input type="text" x-model="newDosenKode" placeholder="[KOD]" maxlength="10"
-                                               class="w-full px-2 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs font-mono font-bold text-center uppercase focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                                    </div>
-                                    <div class="col-span-8">
-                                        <label class="block text-[10px] font-bold uppercase text-indigo-700 mb-0.5">Nama & Gelar Dosen</label>
-                                        <input type="text" x-model="newDosenNama" placeholder="Nama Dosen Luar..."
-                                               class="w-full px-2.5 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-400">
-                                    </div>
-                                </div>
-                                <div x-show="errorMessage" class="text-[11px] text-rose-600 font-semibold" x-text="errorMessage"></div>
-                                <div class="flex items-center justify-end gap-2 pt-1">
-                                    <button type="button" @click="showCustomForm = false" class="px-2.5 py-1 text-slate-500 hover:text-slate-700 text-xs font-medium">Batal</button>
-                                    <button type="button" @click="saveNewDosen()" :disabled="isSubmitting"
-                                            class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-lg text-xs font-bold shadow-xs transition flex items-center gap-1.5">
-                                        <span x-show="!isSubmitting"><i class="bi bi-check-lg"></i> Simpan & Pilih</span>
-                                        <span x-show="isSubmitting"><i class="bi bi-arrow-repeat animate-spin"></i> Menyimpan...</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Daftar Opsi Dosen yang Terfilter -->
-                        <div class="max-h-56 overflow-y-auto space-y-1 text-xs">
-                            <!-- Opsi Kosongkan / Reset -->
-                            <div @click="choose('')" 
-                                 class="px-3 py-2 rounded-xl cursor-pointer hover:bg-slate-50 flex items-center justify-between transition"
-                                 :class="!selectedId ? 'bg-brand-50 text-brand-700 font-bold' : 'text-slate-400 italic'">
-                                <span>-- Kosongkan Pilihan Dosen --</span>
-                                <i x-show="!selectedId" class="bi bi-check text-brand-600 font-bold"></i>
-                            </div>
-
-                            <!-- Opsi Dosen -->
-                            <template x-for="d in filteredDosens" :key="d.id">
-                                <div @click="choose(d.id)"
-                                     class="px-3 py-2 rounded-xl cursor-pointer hover:bg-brand-50 transition flex items-center justify-between"
-                                     :class="String(d.id) === String(selectedId) ? 'bg-brand-50 text-brand-700 font-bold' : 'text-slate-700'">
-                                    <div class="flex items-center gap-2 truncate">
-                                        <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold shrink-0"
-                                              :class="String(d.id) === String(selectedId) ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-200'"
-                                              x-text="'[' + d.kode + ']'"></span>
-                                        <span class="truncate" x-text="d.nama"></span>
-                                    </div>
-                                    <i x-show="String(d.id) === String(selectedId)" class="bi bi-check-lg text-brand-600 font-bold ml-2 shrink-0"></i>
-                                </div>
-                            </template>
-
-                            <!-- Keadaan Tidak Ditemukan -->
-                            <div x-show="filteredDosens.length === 0" class="py-4 text-center text-slate-400 italic">
-                                Tidak ada dosen cocok dengan "<span x-text="search" class="font-semibold text-slate-600"></span>"
-                            </div>
-                        </div>
-                    </div>
-
-                    @error('dosen_id')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <!-- Dosen Pengampu (Bisa Dicari dengan Cara Diketik) -->
-                <div x-data="dosenPendampingPicker(@js($dosens->map(fn($d) => ['id' => $d->id, 'kode' => $d->kode, 'nama' => $d->nama])), @js(old('dosen_pendamping', $jadwal->dosen_pendamping ?? '')))"
-                     @set-dosen-pendamping.window="setFromCodes($event.detail)"
+                <!-- PJ Modul (Penanggung Jawab Modul - Bisa Lebih Dari 1 Orang & Belum Tentu Mengajar) -->
+                @php
+                    $initialPjModulVal = old('pj_modul', $jadwal->pj_modul ?: ($jadwal->modul ? $jadwal->modul->pj_modul : ''));
+                @endphp
+                <div x-data="pjModulPickerJadwal(@js($dosens->map(fn($d) => ['id' => $d->id, 'kode' => $d->kode, 'nama' => $d->nama])), @js($initialPjModulVal))"
+                     @set-pj-modul.window="setFromCodes($event.detail)"
                      class="relative">
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                            Dosen Pengampu
+                            PJ Modul
+                        </label>
+                        <span class="text-[10px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                            <i class="bi bi-lock-fill text-[9px] text-slate-400"></i>
+                            Otomatis dari Modul
+                        </span>
+                    </div>
+
+                    <!-- Hidden Input untuk Dikirimkan Form -->
+                    <input type="hidden" name="pj_modul" id="pj_modul" :value="selected.join(', ')">
+
+                    <!-- Tampilan Read-Only PJ Modul (Tidak dapat diubah atau ditambah di halaman ini) -->
+                    <div class="w-full min-h-[44px] px-3.5 py-2 bg-slate-100/70 border border-slate-200 rounded-xl text-sm flex items-center justify-between">
+                        <div x-show="selected.length > 0" class="flex flex-wrap items-center gap-1.5">
+                            <template x-for="code in selected" :key="code">
+                                <span class="inline-flex items-center gap-1.5 pl-2.5 pr-3 py-1 rounded-lg text-xs font-semibold bg-white text-indigo-900 border border-indigo-200/90 shadow-2xs">
+                                    <span class="font-bold text-indigo-700 font-mono text-[11px]" x-text="'[' + code + ']'"></span>
+                                    <span class="truncate max-w-[200px]" x-text="getDosenName(code)"></span>
+                                </span>
+                            </template>
+                        </div>
+                        <div x-show="selected.length === 0" class="text-xs text-slate-400 italic flex items-center gap-1.5">
+                            <i class="bi bi-info-circle text-slate-400"></i>
+                            <span>Otomatis terisi dari penanggung jawab modul saat modul dipilih.</span>
+                        </div>
+                        <i class="bi bi-lock text-slate-400 text-xs shrink-0 ml-2" title="PJ Modul diatur pada data modul (Read-only)"></i>
+                    </div>
+
+                    <span class="text-[11px] text-slate-400 mt-1 block">
+                        PJ Modul mengoordinasikan modul dan diatur pada Master Modul.
+                    </span>
+                </div>
+
+                <!-- Dosen Pengampu / Mengajar (Bisa Dicari dengan Cara Diketik) -->
+                @php
+                    $initialTeachingCodes = [];
+                    if ($jadwal->dosen && $jadwal->dosen->kode) {
+                        $initialTeachingCodes[] = $jadwal->dosen->kode;
+                    }
+                    if ($jadwal->dosen_pendamping) {
+                        foreach (explode(',', $jadwal->dosen_pendamping) as $c) {
+                            $cClean = trim($c);
+                            if ($cClean && !in_array($cClean, $initialTeachingCodes)) {
+                                $initialTeachingCodes[] = $cClean;
+                            }
+                        }
+                    }
+                    $initialDpVal = old('dosen_pengampu', old('dosen_pendamping', implode(', ', $initialTeachingCodes)));
+                @endphp
+                <div x-data="dosenPendampingPicker(@js($dosens->map(fn($d) => ['id' => $d->id, 'kode' => $d->kode, 'nama' => $d->nama])), @js($initialDpVal))"
+                     @set-dosen-pendamping.window="setFromCodes($event.detail)"
+                     @set-dosen-pengampu.window="setFromCodes($event.detail)"
+                     class="relative">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                            Dosen Pengampu (Mengajar)
                         </label>
                         <span class="text-[10px] text-slate-400 font-medium">Bisa pilih lebih dari 1</span>
                     </div>
 
-                    <!-- Hidden input untuk menyimpan dan mengirimkan inisial yang dipilih (contoh: "RK, ERY") -->
-                    <input type="hidden" name="dosen_pendamping" :value="selected.join(', ')">
+                    <!-- Hidden input untuk menyimpan dan mengirimkan dosen mengajar -->
+                    <input type="hidden" name="dosen_id" :value="selectedFirstId">
+                    <input type="hidden" name="dosen_pendamping" :value="selectedRemainingCodes">
+                    <input type="hidden" name="dosen_pengampu" :value="selected.join(', ')">
 
                     <div class="space-y-2">
                         <!-- Trigger Dropdown Pencarian Dosen Pendamping -->
-                        <div class="relative">
-                            <div @click="toggle()"
+                        <div class="relative" @click.outside="isOpen = false">
+                            <div @click.stop="toggle()"
                                  role="button"
                                  tabindex="0"
                                  class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm flex items-center justify-between text-left transition cursor-pointer select-none hover:bg-white focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10"
@@ -287,7 +200,7 @@
                             </div>
 
                             <!-- Dropdown Panel Pencarian -->
-                            <div x-cloak x-show="isOpen" @click.outside="isOpen = false"
+                            <div x-cloak x-show="isOpen"
                                  x-transition:enter="transition ease-out duration-100"
                                  x-transition:enter-start="transform opacity-0 scale-95"
                                  x-transition:enter-end="transform opacity-100 scale-100"
@@ -475,6 +388,7 @@
                             Tanggal Perkuliahan <span class="text-rose-500">*</span>
                         </label>
                         <input type="date" name="tanggal" id="tanggal" required value="{{ old('tanggal', $jadwal->tanggal->format('Y-m-d')) }}"
+                               @change="checkConflict()"
                                class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition @error('tanggal') border-rose-300 @enderror">
                         @error('tanggal')
                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
@@ -485,7 +399,7 @@
                         <label for="jam_mulai" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
                             Jam Mulai <span class="text-rose-500">*</span>
                         </label>
-                        <select name="jam_mulai" id="jam_mulai" required @change="onDropdownChange()"
+                        <select name="jam_mulai" id="jam_mulai" required @change="onDropdownChange(); $dispatch('sesi-changed')"
                                 class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-mono text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition @error('jam_mulai') border-rose-300 @enderror">
                             @php
                                 $jamMulaiList = ['07:30', '08:20', '09:10', '10:10', '11:00', '13:00', '13:50', '14:40', '15:30'];
@@ -506,7 +420,7 @@
                         <label for="jam_selesai" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
                             Jam Selesai <span class="text-rose-500">*</span>
                         </label>
-                        <select name="jam_selesai" id="jam_selesai" required @change="onDropdownChange()"
+                        <select name="jam_selesai" id="jam_selesai" required @change="onDropdownChange(); $dispatch('sesi-changed')"
                                 class="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-mono text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/10 transition @error('jam_selesai') border-rose-300 @enderror">
                             @php
                                 $jamSelesaiList = ['08:20', '09:10', '10:00', '11:00', '11:50', '13:50', '14:40', '15:30', '16:20'];
@@ -532,15 +446,33 @@
                         Kelompok Mahasiswa
                     </label>
                     <input type="text" name="kelompok" id="kelompok" value="{{ old('kelompok', $jadwal->kelompok) }}"
+                           @input.debounce.300ms="checkConflict()"
+                           @change="checkConflict()"
+                           placeholder="Contoh: A.1, A.2, Kelompok 8, Semua Kelompok"
                            class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/10 transition">
                 </div>
 
                 <div>
-                    <label for="ruangan" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
-                        Ruangan / Tempat Pelaksanaan
-                    </label>
-                    <input type="text" name="ruangan" id="ruangan" value="{{ old('ruangan', $jadwal->ruangan) }}"
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="ruangan" class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                            Ruangan / Tempat Pelaksanaan
+                        </label>
+                        <a href="{{ route('admin.ruangans.index') }}" target="_blank" class="text-[10px] text-brand-600 hover:text-brand-800 font-semibold flex items-center gap-1">
+                            <i class="bi bi-door-open"></i> Master Ruangan
+                        </a>
+                    </div>
+                    <input type="text" name="ruangan" id="ruangan" value="{{ old('ruangan', $jadwal->ruangan) }}" list="ruangan-list"
+                           @input.debounce.300ms="checkConflict()"
+                           @change="checkConflict()"
+                           placeholder="Pilih dari master ruangan atau ketik baru..."
                            class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/10 transition">
+                    <datalist id="ruangan-list">
+                        @if(isset($ruangans))
+                            @foreach($ruangans as $r)
+                                <option value="{{ $r->nama }}">{{ $r->tipe }} ({{ $r->kode ?: '-' }})</option>
+                            @endforeach
+                        @endif
+                    </datalist>
                 </div>
             </div>
 
@@ -551,6 +483,39 @@
                 </label>
                 <textarea name="catatan" id="catatan" rows="2"
                           class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/10 transition">{{ old('catatan', $jadwal->catatan) }}</textarea>
+            </div>
+
+            <!-- Alasan Perubahan / Reschedule (Audit Trail) -->
+            <div class="p-4 bg-amber-50/70 rounded-2xl border border-amber-200/80">
+                <div class="flex items-center justify-between mb-1.5">
+                    <label for="alasan_perubahan" class="block text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                        <i class="bi bi-clock-history text-amber-600"></i>
+                        <span>Alasan Perubahan / Reschedule (Audit Trail)</span>
+                    </label>
+                    <span class="text-[11px] text-amber-700 italic">Tercatat ke log audit sistem</span>
+                </div>
+                <textarea name="alasan_perubahan" id="alasan_perubahan" rows="2"
+                          placeholder="Tuliskan alasan jika mengubah tanggal, jam, dosen, atau ruangan (cth: Permintaan dosen pengampu, kendala ruangan, dsb)..."
+                          class="w-full px-4 py-2.5 bg-white border border-amber-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 transition">{{ old('alasan_perubahan') }}</textarea>
+            </div>
+
+            <!-- Banner Peringatan Bentrok Real-Time -->
+            <div x-cloak x-show="hasConflict" 
+                 x-transition:enter="transition ease-out duration-200"
+                 x-transition:enter-start="opacity-0 -translate-y-2"
+                 x-transition:enter-end="opacity-100 translate-y-0"
+                 class="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-3 shadow-sm">
+                <div class="w-8 h-8 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 text-base shadow-xs mt-0.5">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                </div>
+                <div class="flex-1">
+                    <div class="font-bold text-sm text-rose-950 flex items-center gap-2">
+                        <span>Peringatan Bentrok Jadwal Terdeteksi!</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-200 text-rose-800">BENTROK</span>
+                    </div>
+                    <p class="text-rose-700 mt-1 leading-relaxed font-medium" x-text="conflictMessage"></p>
+                    <span class="text-[11px] text-rose-500 mt-1 block">Silakan sesuaikan jam, ruangan, atau dosen pengampu sebelum memperbarui jadwal.</span>
+                </div>
             </div>
 
             <!-- Tombol Aksi -->
@@ -566,6 +531,89 @@
             </div>
         </form>
     </div>
+
+    <!-- Riwayat Perubahan & Audit Trail Reschedule -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 md:p-8">
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+            <div>
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <i class="bi bi-clock-history text-brand-600"></i>
+                    <span>Riwayat Perubahan & Audit Trail</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Catatan transparansi waktu, admin pengubah, serta pergeseran jadwal (reschedule)</p>
+            </div>
+            <span class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">
+                {{ isset($histories) ? count($histories) : 0 }} Catatan
+            </span>
+        </div>
+
+        <div class="mt-6 space-y-4">
+            @if(isset($histories) && count($histories) > 0)
+                <div class="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                    @foreach($histories as $h)
+                        @php
+                            $badgeColor = match($h->aksi) {
+                                'dibuat' => 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                                'dijadwal_ulang' => 'bg-amber-100 text-amber-800 border-amber-200',
+                                'dihapus' => 'bg-rose-100 text-rose-800 border-rose-200',
+                                default => 'bg-blue-100 text-blue-800 border-blue-200',
+                            };
+                            $dotColor = match($h->aksi) {
+                                'dibuat' => 'bg-emerald-500 ring-emerald-100',
+                                'dijadwal_ulang' => 'bg-amber-500 ring-amber-100',
+                                'dihapus' => 'bg-rose-500 ring-rose-100',
+                                default => 'bg-blue-500 ring-blue-100',
+                            };
+                        @endphp
+                        <div class="relative group">
+                            <!-- Bullet Marker -->
+                            <div class="absolute -left-6 top-1.5 w-4 h-4 rounded-full {{ $dotColor }} ring-4 bg-white border-2 border-white shadow-2xs"></div>
+
+                            <div class="bg-slate-50/70 hover:bg-slate-50 p-4 rounded-xl border border-slate-200/70 transition">
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border {{ $badgeColor }}">
+                                            {{ str_replace('_', ' ', $h->aksi) }}
+                                        </span>
+                                        <span class="text-xs font-semibold text-slate-800">{{ $h->user_name }}</span>
+                                    </div>
+                                    <span class="text-[11px] text-slate-400 font-mono">
+                                        {{ $h->created_at->translatedFormat('d M Y, H:i') }} WIB ({{ $h->created_at->diffForHumans() }})
+                                    </span>
+                                </div>
+
+                                @if($h->keterangan)
+                                    <p class="text-xs text-slate-700 italic bg-white px-3 py-2 rounded-lg border border-slate-200/60 mb-2.5">
+                                        &ldquo;{{ $h->keterangan }}&rdquo;
+                                    </p>
+                                @endif
+
+                                @if(!empty($h->perubahan) && is_array($h->perubahan))
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                                        @foreach($h->perubahan as $field => $diff)
+                                            <div class="p-2 rounded-lg bg-white border border-slate-100 flex items-center justify-between gap-2">
+                                                <span class="text-slate-500 font-medium capitalize">{{ str_replace('_', ' ', $field) }}:</span>
+                                                <div class="flex items-center gap-1.5 font-mono text-[11px]">
+                                                    <span class="text-slate-400 line-through">{{ $diff['old'] ?? '-' }}</span>
+                                                    <i class="bi bi-arrow-right text-slate-400 text-[10px]"></i>
+                                                    <span class="font-bold text-slate-800">{{ $diff['new'] ?? '-' }}</span>
+                                                </div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="text-center py-6 text-slate-400 text-xs">
+                    <i class="bi bi-journal-text text-2xl block mb-1"></i>
+                    <span>Belum ada catatan riwayat perubahan pada jadwal ini. Log akan otomatis tersimpan saat Anda memperbarui jadwal.</span>
+                </div>
+            @endif
+        </div>
+    </div>
 </div>
 
 <script>
@@ -574,12 +622,77 @@
         document.getElementById('jam_selesai').value = selesai;
     }
 
-    function jadwalFormApp(modulMataKuliahMap, initialModulId = '', initialNama = '') {
+    function jadwalFormApp(modulMataKuliahMap, modulPjMap, initialModulId = '', initialNama = '', excludeJadwalId = null) {
         return {
             modulMap: modulMataKuliahMap || {},
+            modulPjMap: modulPjMap || {},
             selectedModulId: initialModulId,
             namaKuliah: initialNama,
             selectedMataKuliahId: '',
+            excludeJadwalId: excludeJadwalId,
+            hasConflict: false,
+            conflictMessage: '',
+            isCheckingConflict: false,
+            conflictTimeout: null,
+
+            checkConflict() {
+                clearTimeout(this.conflictTimeout);
+                this.conflictTimeout = setTimeout(() => {
+                    this.performConflictCheck();
+                }, 300);
+            },
+
+            async performConflictCheck() {
+                const tanggalEl = document.getElementById('tanggal');
+                const jamMulaiEl = document.getElementById('jam_mulai');
+                const jamSelesaiEl = document.getElementById('jam_selesai');
+                const ruanganEl = document.getElementById('ruangan');
+                const kelompokEl = document.getElementById('kelompok');
+
+                const tanggal = tanggalEl ? tanggalEl.value : '';
+                const jamMulai = jamMulaiEl ? jamMulaiEl.value : '';
+                const jamSelesai = jamSelesaiEl ? jamSelesaiEl.value : '';
+                const ruangan = ruanganEl ? ruanganEl.value : '';
+                const kelompok = kelompokEl ? kelompokEl.value : '';
+
+                let dosenId = '';
+                let dosenPendamping = '';
+                if (window.dosenPendampingInstance) {
+                    dosenId = window.dosenPendampingInstance.selectedFirstId || '';
+                    dosenPendamping = window.dosenPendampingInstance.selectedRemainingCodes || '';
+                }
+
+                if (!tanggal || !jamMulai || !jamSelesai) {
+                    this.hasConflict = false;
+                    this.conflictMessage = '';
+                    return;
+                }
+
+                this.isCheckingConflict = true;
+                try {
+                    const params = new URLSearchParams({
+                        tanggal: tanggal,
+                        jam_mulai: jamMulai,
+                        jam_selesai: jamSelesai,
+                        dosen_id: dosenId,
+                        dosen_pendamping: dosenPendamping,
+                        ruangan: ruangan,
+                        kelompok: kelompok,
+                    });
+                    if (this.excludeJadwalId) {
+                        params.append('exclude_id', this.excludeJadwalId);
+                    }
+
+                    const res = await fetch(`{{ route('admin.jadwals.check-conflict') }}?${params.toString()}`);
+                    const data = await res.json();
+                    this.hasConflict = data.has_conflict;
+                    this.conflictMessage = data.message || '';
+                } catch (err) {
+                    console.error('Gagal memeriksa bentrok:', err);
+                } finally {
+                    this.isCheckingConflict = false;
+                }
+            },
 
             init() {
                 if (this.selectedModulId && this.namaKuliah) {
@@ -601,6 +714,13 @@
                 if (!found) {
                     this.selectedMataKuliahId = '';
                 }
+
+                // Otomatis sesuaikan PJ Modul saat modul pembelajaran diganti
+                if (this.selectedModulId && this.modulPjMap[this.selectedModulId]) {
+                    window.dispatchEvent(new CustomEvent('set-pj-modul', { 
+                        detail: this.modulPjMap[this.selectedModulId] 
+                    }));
+                }
             },
 
             onSelectMataKuliah(mkId) {
@@ -617,26 +737,52 @@
                         if (elTipe) elTipe.value = mk.tipe_kegiatan;
                     }
 
-                    const elDosen = document.getElementById('dosen_id');
-                    if (elDosen) {
-                        elDosen.value = mk.dosen_id || '';
-                    }
-
-                    // Dispatch event untuk update dosen pengampu utama secara reaktif di Alpine
-                    window.dispatchEvent(new CustomEvent('set-dosen-utama', { 
-                        detail: mk.dosen_id || '' 
-                    }));
-
                     const elRuangan = document.getElementById('ruangan');
                     if (elRuangan) {
                         elRuangan.value = mk.ruangan || '';
                     }
 
-                    // Dispatch event untuk update dosen pengampu secara reaktif di Alpine
-                    window.dispatchEvent(new CustomEvent('set-dosen-pendamping', { 
-                        detail: mk.dosen_pendamping || '' 
+                    // Kumpulkan dosen pengampu yang mengajar
+                    let codes = [];
+                    if (mk.dosen_id) {
+                        const allDosens = @js($dosens->map(fn($d) => ['id' => $d->id, 'kode' => $d->kode]));
+                        const dObj = allDosens.find(d => String(d.id) === String(mk.dosen_id));
+                        if (dObj) codes.push(dObj.kode);
+                    }
+                    if (mk.dosen_pendamping) {
+                        mk.dosen_pendamping.split(',').forEach(c => {
+                            const trimmed = c.trim();
+                            if (trimmed && !codes.includes(trimmed)) codes.push(trimmed);
+                        });
+                    }
+
+                    window.dispatchEvent(new CustomEvent('set-dosen-pengampu', { 
+                        detail: codes 
                     }));
                 }
+            }
+        };
+    }
+
+    function pjModulPickerJadwal(dosenList, initialValue = '') {
+        return {
+            dosenList: dosenList || [],
+            selected: initialValue ? (Array.isArray(initialValue) ? initialValue : initialValue.split(',').map(s => s.trim()).filter(Boolean)) : [],
+
+            setFromCodes(codes) {
+                if (Array.isArray(codes)) {
+                    this.selected = codes.map(c => typeof c === 'string' ? c.trim() : (c?.kode || '')).filter(Boolean);
+                } else if (typeof codes === 'string' && codes.trim()) {
+                    this.selected = codes.split(',').map(s => s.trim()).filter(Boolean);
+                } else {
+                    this.selected = [];
+                }
+            },
+
+            getDosenName(code) {
+                if (!code) return '';
+                const found = this.dosenList.find(d => d.kode && d.kode.toUpperCase() === code.toUpperCase());
+                return found ? found.nama : code;
             }
         };
     }
@@ -925,20 +1071,37 @@
                     this.selected.push(kode);
                     this.search = '';
                     this.showCustomForm = false;
+                    window.dispatchEvent(new CustomEvent('dosen-changed'));
                 }
                 this.isOpen = false;
             },
 
             removeDosen(idx) {
                 this.selected.splice(idx, 1);
+                window.dispatchEvent(new CustomEvent('dosen-changed'));
             },
 
             setFromCodes(codes) {
-                if (!codes) {
+                if (Array.isArray(codes)) {
+                    this.selected = [...codes];
+                } else if (typeof codes === 'string' && codes.trim()) {
+                    this.selected = codes.split(',').map(s => s.trim()).filter(Boolean);
+                } else {
                     this.selected = [];
-                    return;
                 }
-                this.selected = codes.split(',').map(s => s.trim()).filter(s => s.length > 0);
+                window.dispatchEvent(new CustomEvent('dosen-changed'));
+            },
+
+            get selectedFirstId() {
+                if (this.selected.length === 0) return '';
+                const firstCode = this.selected[0];
+                const found = this.dosenList.find(d => d.kode.toUpperCase() === firstCode.toUpperCase());
+                return found ? found.id : '';
+            },
+
+            get selectedRemainingCodes() {
+                if (this.selected.length <= 1) return '';
+                return this.selected.slice(1).join(', ');
             },
 
             getDosenName(kode) {

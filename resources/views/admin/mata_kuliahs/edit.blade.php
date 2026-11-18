@@ -149,12 +149,22 @@
 
             <!-- Ruangan Default -->
             <div>
-                <label for="ruangan" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Ruangan / Lokasi Default
-                </label>
-                <input type="text" name="ruangan" id="ruangan" value="{{ old('ruangan', $mataKuliah->ruangan) }}"
-                       placeholder="Contoh: Ruang Kuliah 201, Lab Histologi Lt. 2, Auditorium FK"
+                <div class="flex items-center justify-between mb-1.5">
+                    <label for="ruangan" class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                        Ruangan / Lokasi Default
+                    </label>
+                    <a href="{{ route('admin.ruangans.index') }}" target="_blank" class="text-[10px] text-brand-600 hover:text-brand-800 font-semibold flex items-center gap-1">
+                        <i class="bi bi-door-open"></i> Master Ruangan
+                    </a>
+                </div>
+                <input type="text" name="ruangan" id="ruangan" value="{{ old('ruangan', $mataKuliah->ruangan) }}" list="master-ruangan-list"
+                       placeholder="Pilih dari master ruangan atau ketik baru..."
                        class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                <datalist id="master-ruangan-list">
+                    @foreach(\App\Models\Ruangan::aktif()->orderBy('tipe')->orderBy('nama')->get() as $mr)
+                        <option value="{{ $mr->nama }}">{{ $mr->tipe }} ({{ $mr->kode ?: '-' }})</option>
+                    @endforeach
+                </datalist>
             </div>
 
             <!-- Deskripsi / Capaian Pembelajaran -->

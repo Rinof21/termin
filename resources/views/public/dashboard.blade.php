@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Jadwal Perkuliahan S1 Kedokteran - Portal Publik TERMIN</title>
+    <title>Jadwal Perkuliahan S1 Kedokteran - SINAPS</title>
     
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,7 +62,51 @@
         }
         .matrix-table th:first-child, .matrix-table td:first-child {
             border-left: 1px solid #e2e8f0;
+            position: sticky;
+            left: 0;
+            z-index: 10;
+            background-color: #f8fafc;
+            box-shadow: 2px 0 4px -1px rgba(0, 0, 0, 0.05);
         }
+        .matrix-table thead th:first-child {
+            z-index: 20;
+            background-color: #f1f5f9;
+        }
+        @media (max-width: 640px) {
+            .fc .fc-toolbar {
+                flex-direction: column;
+                gap: 0.6rem;
+                align-items: stretch;
+            }
+            .fc .fc-toolbar-chunk {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                width: 100%;
+            }
+            .fc .fc-toolbar-title {
+                font-size: 0.95rem;
+                text-align: center;
+                width: 100%;
+            }
+            .fc .fc-button {
+                font-size: 0.72rem;
+                padding: 0.35rem 0.55rem !important;
+                border-radius: 0.6rem !important;
+            }
+            .fc-col-header-cell {
+                padding: 0.35rem 0 !important;
+                font-size: 0.7rem;
+            }
+            .fc-daygrid-day-number {
+                font-size: 0.75rem !important;
+                padding: 2px 4px !important;
+            }
+        }
+        /* Utility smooth touch scrolling & no-scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .touch-scroll { -webkit-overflow-scrolling: touch; }
         .matrix-table tr:first-child th {
             border-top: 1px solid #e2e8f0;
         }
@@ -275,12 +319,12 @@
                         </div>
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="font-black text-slate-900 tracking-tight text-base sm:text-lg">TERMIN</span>
+                                <span class="font-black text-slate-900 tracking-tight text-base sm:text-lg">SINAPS</span>
                                 <span class="text-[10px] bg-brand-100 text-brand-800 font-extrabold px-2 py-0.5 rounded-full border border-brand-200">
                                     S1 KEDOKTERAN
                                 </span>
                             </div>
-                            <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Portal Jadwal Kuliah & Blok Pembelajaran</p>
+                            <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi</p>
                         </div>
                     </a>
                 </div>
@@ -342,6 +386,14 @@
                         <span class="hidden md:inline">Cetak</span>
                     </button>
 
+                    <!-- Tombol Tampilkan Kembali Panel Kanan (Hanya muncul saat panel disembunyikan) -->
+                    <button type="button" x-show="!showRightPanel" x-cloak @click="toggleRightPanel()" 
+                            class="inline-flex items-center gap-1.5 px-3 py-2 border rounded-xl text-xs font-bold shadow-xs transition bg-brand-50 hover:bg-brand-100 border-brand-300 text-brand-700 ring-1 ring-brand-300"
+                            title="Tampilkan kembali panel samping kanan">
+                        <i class="bi bi-layout-sidebar-inset-reverse text-brand-600"></i>
+                        <span class="hidden md:inline">Tampilkan Panel</span>
+                    </button>
+
                     <!-- Status Login / Tombol Masuk Admin -->
                     @auth
                         <a href="{{ route('dashboard') }}" 
@@ -371,7 +423,8 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             
             <!-- KOLOM KIRI (JADWAL: MATRIKS ATAU KALENDER) -->
-            <div class="lg:col-span-8 xl:col-span-8 2xl:col-span-9 flex flex-col gap-5 min-w-0">
+            <div :class="showRightPanel ? 'lg:col-span-8 xl:col-span-8 2xl:col-span-9' : 'lg:col-span-12 xl:col-span-12 2xl:col-span-12'" 
+                 class="flex flex-col gap-5 min-w-0 transition-all duration-300">
                 
                 <!-- SUB-VIEW 1: MATRIKS SPREADSHEET -->
                 <div x-show="activeView === 'matrix'" x-cloak class="space-y-5">
@@ -436,7 +489,7 @@
                                 </a>
                             </div>
 
-                            <!-- Opsi Toggle Pisah Kelompok A.1/A.2 -->
+                            <!-- Opsi Toggle Pisah Kelompok A.1/A.2 & Lebar Tampilan -->
                             <div class="flex items-center gap-3 shrink-0">
                                 <form method="GET" action="{{ route('home') }}" class="flex items-center gap-2">
                                     <input type="hidden" name="view" value="matrix">
@@ -451,6 +504,14 @@
                                         <span>Pisah Kolom (A.1 / A.2)</span>
                                     </label>
                                 </form>
+
+                                <button type="button" @click="toggleRightPanel()"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs"
+                                        :class="!showRightPanel ? 'bg-brand-50 border-brand-300 text-brand-700 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'"
+                                        :title="showRightPanel ? 'Sembunyikan panel samping kanan agar tampilan lebih luas' : 'Tampilkan panel samping kanan'">
+                                    <i class="bi" :class="showRightPanel ? 'bi-arrows-angle-expand text-slate-500' : 'bi-arrows-angle-contract text-brand-600'"></i>
+                                    <span x-text="showRightPanel ? 'Lebarkan' : 'Persempit'"></span>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -606,16 +667,9 @@
                                                             <!-- Inisial Dosen Pengampu Sesuai Format Spreadsheet -->
                                                             <div class="pt-1.5 border-t border-slate-300/60 mt-auto">
                                                                 <div class="flex items-center gap-1 flex-wrap">
-                                                                    @if($j->dosen && $j->dosen->kode)
+                                                                    @foreach($j->dosen_pengampu_list as $dp)
                                                                         <span class="inline-flex items-center justify-center font-extrabold text-[10px] sm:text-[11px] bg-white border border-slate-300 text-slate-900 px-1.5 py-0.5 rounded shadow-2xs"
-                                                                              title="{{ $j->dosen->nama }} (Dosen Utama)">
-                                                                            {{ $j->dosen->kode }}
-                                                                        </span>
-                                                                    @endif
-
-                                                                    @foreach($dosenPendampingList as $dp)
-                                                                        <span class="inline-flex items-center justify-center font-bold text-[10px] sm:text-[11px] bg-white/90 border border-slate-300 text-slate-800 px-1.5 py-0.5 rounded shadow-2xs"
-                                                                              title="{{ $dp['nama'] ?: $dp['kode'] }} (Dosen Pendamping)">
+                                                                              title="{{ $dp['nama'] ?: $dp['kode'] }} (Dosen Pengampu)">
                                                                             {{ $dp['kode'] }}
                                                                         </span>
                                                                     @endforeach
@@ -713,7 +767,15 @@
             <!-- ============================================================== -->
             <!-- KOLOM KANAN: PANEL INFORMASI & RINCIAN DETAIL KEGIATAN          -->
             <!-- ============================================================== -->
-            <div id="panel-informasi-detail" class="lg:col-span-4 xl:col-span-4 2xl:col-span-3 lg:sticky lg:top-20 flex flex-col gap-5 no-print">
+            <div x-show="showRightPanel" x-cloak
+                 x-transition:enter="transition ease-out duration-200"
+                 x-transition:enter-start="opacity-0 translate-x-4"
+                 x-transition:enter-end="opacity-100 translate-x-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 translate-x-0"
+                 x-transition:leave-end="opacity-0 translate-x-4"
+                 id="panel-informasi-detail" 
+                 class="lg:col-span-4 xl:col-span-4 2xl:col-span-3 lg:sticky lg:top-20 flex flex-col gap-5 no-print transition-all duration-300">
                 
                 <!-- Filter Bar Kalender (Pencarian Dosen Saja) -->
                 <div x-show="activeView === 'calendar' && !hasSelectedEvent" class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
@@ -722,13 +784,21 @@
                             <i class="bi bi-person-search text-brand-600 text-sm"></i>
                             <span>Pencarian Dosen</span>
                         </span>
-                        <button type="button" 
-                                x-show="calendarFilterDosen || dosenSearchQuery"
-                                @click="clearDosenFilter()" 
-                                class="text-[11px] text-brand-600 hover:text-brand-700 font-semibold transition flex items-center gap-0.5">
-                            <i class="bi bi-x"></i>
-                            <span>Reset</span>
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <button type="button" 
+                                    x-show="calendarFilterDosen || dosenSearchQuery"
+                                    @click="clearDosenFilter()" 
+                                    class="text-[11px] text-brand-600 hover:text-brand-700 font-semibold transition flex items-center gap-0.5">
+                                <i class="bi bi-x"></i>
+                                <span>Reset</span>
+                            </button>
+                            <button type="button" @click="toggleRightPanel()" 
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                                    title="Sembunyikan panel samping kanan">
+                                <span class="hidden sm:inline">Sembunyikan</span>
+                                <i class="bi bi-chevron-right text-xs"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div>
@@ -822,12 +892,19 @@
                             </div>
                         </div>
 
-                        <!-- Tombol Tutup Panel Rincian -->
-                        <button type="button" @click="hasSelectedEvent = false" 
-                                title="Tutup Rincian" 
-                                class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition shrink-0">
-                            <i class="bi bi-x-lg text-sm"></i>
-                        </button>
+                        <!-- Tombol Sembunyikan & Tutup Panel Rincian -->
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" @click="toggleRightPanel()" 
+                                    title="Sembunyikan Panel" 
+                                    class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition">
+                                <i class="bi bi-layout-sidebar-inset-reverse text-sm"></i>
+                            </button>
+                            <button type="button" @click="hasSelectedEvent = false" 
+                                    title="Tutup Rincian" 
+                                    class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition">
+                                <i class="bi bi-x-lg text-sm"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Informasi Rincian Jadwal -->
@@ -857,28 +934,53 @@
                             </div>
                         </div>
 
-                        <!-- Dosen Utama -->
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Dosen Pengampu Utama:</span>
-                            <div class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200">
-                                <span class="font-extrabold text-xs px-2 py-0.5 rounded bg-brand-100 text-brand-800 border border-brand-200"
-                                      x-text="activeEventDosen ? activeEventDosen.kode : '-'"></span>
-                                <span class="font-bold text-slate-800 text-xs" x-text="activeEventDosen ? activeEventDosen.nama : 'Belum ditentukan'"></span>
+                        <!-- PJ Modul (Penanggung Jawab Modul) -->
+                        <div x-show="activeEventPjModul && activeEventPjModul.length > 0" 
+                             class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">PJ Modul:</span>
+                                <span class="text-[9px] font-semibold text-indigo-600 bg-white px-2 py-0.5 rounded border border-indigo-200">Penanggung Jawab</span>
                             </div>
-                        </div>
-
-                        <!-- Dosen Pendamping -->
-                        <div x-show="activeEventDosenPendamping && activeEventDosenPendamping.length > 0" 
-                             class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Dosen Pendamping / Tutor:</span>
                             <div class="flex flex-wrap gap-1.5">
-                                <template x-for="dp in activeEventDosenPendamping" :key="dp.kode">
-                                    <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                                        <span class="font-bold text-brand-700" x-text="'[' + dp.kode + ']'"></span>
-                                        <span x-text="dp.nama || dp.kode"></span>
+                                <template x-for="pj in activeEventPjModul" :key="pj.kode">
+                                    <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-slate-800 shadow-2xs">
+                                        <span class="font-mono font-bold text-indigo-800 bg-indigo-100 px-1 py-0.2 rounded" x-text="'[' + pj.kode + ']'"></span>
+                                        <span x-text="pj.nama || pj.kode"></span>
                                     </span>
                                 </template>
                             </div>
+                        </div>
+
+                        <!-- Dosen Pengampu (Semua Pengampu Sejajar) -->
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                            <div class="flex items-center justify-between mb-0.5">
+                                <div class="flex items-center gap-1.5">
+                                    <div class="w-5 h-5 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 text-xs">
+                                        <i class="bi bi-person-badge-fill text-[11px]"></i>
+                                    </div>
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Dosen Pengampu:</span>
+                                </div>
+                                <span class="text-[9px] font-medium text-slate-400" 
+                                      x-text="activeEventDosenPengampu.length > 0 ? (activeEventDosenPengampu.length + ' Dosen') : ''"></span>
+                            </div>
+
+                            <template x-if="activeEventDosenPengampu.length > 0">
+                                <div class="space-y-1.5">
+                                    <template x-for="d in activeEventDosenPengampu" :key="d.kode || d.id">
+                                        <div class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 shadow-2xs">
+                                            <span class="font-extrabold text-xs px-2 py-0.5 rounded bg-brand-100 text-brand-800 border border-brand-200 font-mono"
+                                                  x-text="'[' + d.kode + ']'"></span>
+                                            <span class="font-bold text-slate-800 text-xs truncate" x-text="d.nama || d.kode"></span>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <template x-if="activeEventDosenPengampu.length === 0">
+                                <div class="p-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-400 italic">
+                                    Belum ditentukan
+                                </div>
+                            </template>
                         </div>
 
                         <!-- Catatan / Silabus -->
@@ -1009,11 +1111,11 @@
                 <div class="w-6 h-6 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-xs">
                     <i class="bi bi-shield-check"></i>
                 </div>
-                <span class="font-bold text-slate-800">TERMIN FK</span> &bull; 
-                <span>Fakultas Kedokteran Program Studi S1 Kedokteran</span>
+                <span class="font-bold text-slate-800">SINAPS FK</span> &bull; 
+                <span>Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi &bull; S1 Kedokteran</span>
             </div>
             <div>
-                &copy; {{ date('Y') }} Sistem Plotting & Jadwal Perkuliahan Termin. Seluruh hak cipta dilindungi.
+                &copy; {{ date('Y') }} SINAPS. Seluruh hak cipta dilindungi.
             </div>
         </div>
     </footer>
@@ -1028,6 +1130,8 @@
                 activeEventModul: {},
                 activeEventDosen: {},
                 activeEventDosenPendamping: [],
+                activeEventDosenPengampu: [],
+                activeEventPjModul: [],
 
                 // State Termin yang sedang aktif/dilihat pada header navigasi
                 displayedTermin: {
@@ -1067,6 +1171,7 @@
                     ];
                 })->values()) !!},
 
+                showRightPanel: localStorage.getItem('termin_public_right_panel') !== 'false',
                 calendarInstance: null,
                 calendarFilterModul: '',
                 calendarFilterDosen: '',
@@ -1154,6 +1259,18 @@
                     this.refetchCalendarEvents();
                 },
 
+                toggleRightPanel() {
+                    this.showRightPanel = !this.showRightPanel;
+                    try {
+                        localStorage.setItem('termin_public_right_panel', this.showRightPanel ? 'true' : 'false');
+                    } catch (e) {}
+                    setTimeout(() => {
+                        if (this.calendarInstance) {
+                            this.calendarInstance.updateSize();
+                        }
+                    }, 100);
+                },
+
                 init() {
                     if (this.activeView === 'calendar') {
                         this.$nextTick(() => {
@@ -1200,7 +1317,30 @@
                     this.activeEventModul = modul || {};
                     this.activeEventDosen = dosen || {};
                     this.activeEventDosenPendamping = dosenPendamping || [];
+
+                    // Susun seluruh Dosen Pengampu dalam 1 daftar sejajar (tanpa pemisahan utama vs pendamping)
+                    let allPengampu = [];
+                    if (jadwal && Array.isArray(jadwal.dosen_pengampu_list) && jadwal.dosen_pengampu_list.length > 0) {
+                        allPengampu = jadwal.dosen_pengampu_list;
+                    } else {
+                        if (dosen && (dosen.kode || dosen.nama)) {
+                            allPengampu.push(dosen);
+                        }
+                        if (Array.isArray(dosenPendamping)) {
+                            dosenPendamping.forEach(dp => {
+                                if (!dosen || dp.kode !== dosen.kode) {
+                                    allPengampu.push(dp);
+                                }
+                            });
+                        }
+                    }
+                    this.activeEventDosenPengampu = allPengampu;
+
+                    this.activeEventPjModul = (jadwal && jadwal.pj_modul_list && jadwal.pj_modul_list.length > 0) 
+                        ? jadwal.pj_modul_list 
+                        : ((modul && modul.pj_modul_list) ? modul.pj_modul_list : []);
                     this.hasSelectedEvent = true;
+                    this.showRightPanel = true; // Otomatis tampilkan panel agar rincian terlihat
 
                     // Pada layar mobile, scroll otomatis ke panel informasi
                     if (window.innerWidth < 1024) {
@@ -1414,7 +1554,7 @@
                                         <div class="pt-1 mt-1 border-t border-white/20 text-[9px] truncate opacity-90 flex items-center gap-1 font-normal" title="${props.dosen || ''}">
                                             <span class="font-mono font-normal">[${inisial}]</span>
                                             <span class="truncate font-normal">${props.dosen_utama ? props.dosen_utama.nama : (props.dosen || '')}</span>
-                                            ${props.dosen_pendamping && props.dosen_pendamping.length > 0 ? `<span class="opacity-85 text-[8px] font-normal shrink-0">(+${props.dosen_pendamping.length} tutor)</span>` : ''}
+                                            ${props.dosen_pendamping && props.dosen_pendamping.length > 0 ? `<span class="opacity-85 text-[8px] font-normal shrink-0">(+${props.dosen_pendamping.length} dosen)</span>` : ''}
                                         </div>
                                     ` : ''}
                                 `;
@@ -1465,12 +1605,15 @@
                                 kelompok: p.kelompok,
                                 tanggal: e.startStr.split('T')[0],
                                 tanggal_indo: p.tanggal_indo,
-                                catatan: p.catatan
+                                catatan: p.catatan,
+                                dosen_pengampu_list: p.dosen_pengampu_list || [],
+                                pj_modul_list: p.pj_modul_list || []
                             }, {
                                 id: p.modul_id,
                                 nama: p.modul_nama,
                                 kode: p.modul_kode,
-                                warna: p.modul_warna
+                                warna: p.modul_warna,
+                                pj_modul_list: p.pj_modul_list || []
                             }, p.dosen_utama, p.dosen_pendamping || []);
                         }
                     });

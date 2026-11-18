@@ -7,8 +7,8 @@
         <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-500/30 mb-3">
             <i class="bi bi-shield-lock-fill text-2xl"></i>
         </div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Termin Portal</h1>
-        <p class="text-sm text-slate-500 mt-1">Masuk untuk mengelola sistem dan hak akses</p>
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">SINAPS</h1>
+        <p class="text-xs text-slate-500 mt-1">Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi</p>
     </div>
 
     <!-- Main Card -->
@@ -126,7 +126,7 @@
             <span>Kembali ke Portal Jadwal Publik</span>
         </a>
         <p class="text-xs text-slate-400">
-            &copy; {{ date('Y') }} Termin Admin &bull; Sistem Akademik S1 Kedokteran
+            &copy; {{ date('Y') }} SINAPS &bull; Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi
         </p>
     </div>
 </div>

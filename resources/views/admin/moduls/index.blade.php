@@ -1,24 +1,39 @@
-@extends('layouts.app', ['title' => 'Data Modul Kedokteran'])
+@extends('layouts.app', ['title' => 'Modul Semester Kedokteran'])
 
 @section('breadcrumbs')
     <a href="{{ route('dashboard') }}" class="text-slate-400 hover:text-slate-600">Beranda</a>
     <span class="text-slate-400">/</span>
-    <span class="text-slate-800 font-semibold">Data Modul</span>
+    <span class="text-slate-800 font-semibold">Modul Semester</span>
 @endsection
 
 @section('content')
-<div class="space-y-6" x-data="{ viewMode: (new URLSearchParams(window.location.search).get('view') || localStorage.getItem('modul_view_mode') || 'grid') }">
+<div class="space-y-6" x-data="{ viewMode: (new URLSearchParams(window.location.search).get('view') || localStorage.getItem('modul_view_mode') || 'grid'), isCopyModalOpen: false, isKatalogModalOpen: {{ (request()->has('open_katalog') || request()->has('master_id')) ? 'true' : 'false' }} }">
     <!-- Header Halaman -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Manajemen Modul Perkuliahan</h1>
-            <p class="text-sm text-slate-500 mt-0.5">Daftar blok/modul kurikulum kedokteran untuk Semester Ganjil dan Genap</p>
+            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Modul Perkuliahan Semester</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Daftar blok modul kedokteran yang dibuka & berjalan pada semester terpilih. Master modul dikelola di menu <strong>Katalog Modul</strong>.</p>
         </div>
-        <a href="{{ route('admin.moduls.create') }}" 
-           class="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white rounded-xl text-sm font-semibold shadow-sm transition">
-            <i class="bi bi-journal-plus"></i>
-            <span>Tambah Modul Baru</span>
-        </a>
+        <div class="flex items-center gap-2 flex-wrap">
+            <a href="{{ route('admin.master-moduls.index') }}" 
+               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i class="bi bi-journal-bookmark text-brand-600"></i>
+                <span>Katalog Modul</span>
+            </a>
+
+            <button type="button" @click="isCopyModalOpen = true"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold shadow-2xs transition">
+                <i class="bi bi-copy text-indigo-600"></i>
+                <span>Salin dari T.A. Lain</span>
+            </button>
+
+            <!-- Tombol Tambah Modul dari Katalog -->
+            <button type="button" @click="isKatalogModalOpen = true" 
+               class="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-sm transition">
+                <i class="bi bi-journal-plus"></i>
+                <span>Tambah Modul dari Katalog</span>
+            </button>
+        </div>
     </div>
 
     <!-- Panel Kontrol Aktivasi Semester Aktif -->
@@ -28,11 +43,17 @@
                 <i class="{{ $activeSemester === 'Ganjil' ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill' }}"></i>
             </div>
             <div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Status Semester Akademik Aktif:</span>
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider {{ $activeSemester === 'Ganjil' ? 'bg-indigo-100 text-indigo-800 border border-indigo-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300' }}">
-                        Semester {{ $activeSemester }}
+                        Semester {{ $activeSemester }} &bull; T.A. {{ $activeTahunAjaran }}
                     </span>
+                    @if($tahunAjaranFilter !== 'Semua' && $tahunAjaranFilter !== $activeTahunAjaran)
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1 shadow-2xs">
+                            <i class="bi bi-clock-history"></i>
+                            <span>Menampilkan Arsip T.A. {{ $tahunAjaranFilter }}</span>
+                        </span>
+                    @endif
                 </div>
                 <p class="text-xs text-slate-600 mt-0.5">
                     Modul yang aktif tampil di kalender perkuliahan dan plotting jadwal adalah modul <strong>Semester {{ $activeSemester }}</strong>.
@@ -41,55 +62,47 @@
         </div>
 
         <div class="flex items-center gap-2">
-            <form action="{{ route('admin.settings.semester') }}" method="POST"
-                  data-confirm="Apakah Anda yakin ingin mengalihkan semester aktif ke Semester {{ $activeSemester === 'Ganjil' ? 'Genap' : 'Ganjil' }}? Tampilan jadwal dan modul akan otomatis disesuaikan.">
-                @csrf
-                <input type="hidden" name="semester" value="{{ $activeSemester === 'Ganjil' ? 'Genap' : 'Ganjil' }}">
-                <button type="submit" 
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs transition {{ $activeSemester === 'Ganjil' ? 'bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 hover:border-emerald-400' : 'bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 hover:border-indigo-400' }}">
-                    <i class="bi bi-arrow-repeat text-sm"></i>
-                    <span>Aktifkan Semester {{ $activeSemester === 'Ganjil' ? 'Genap' : 'Ganjil' }}</span>
-                </button>
-            </form>
+            <a href="{{ route('admin.semesters.index') }}"
+               class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition">
+                <i class="bi bi-calendar-event text-brand-600"></i>
+                <span>Kelola Periode Semester</span>
+            </a>
         </div>
     </div>
 
     <!-- Tab Filter Semester & Pencarian -->
     <div class="space-y-3">
         <!-- Tabs Pilihan -->
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.moduls.index', ['tipe' => $activeSemester, 'search' => $search]) }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition border {{ $tipeFilter === $activeSemester ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
-                <i class="bi bi-star-fill text-[11px] text-amber-300"></i>
-                <span>Semester Aktif ({{ $activeSemester }})</span>
-                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === $activeSemester ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
-                    {{ $counts[$activeSemester] ?? 0 }}
-                </span>
-            </a>
-
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar touch-scroll pb-1">
             <a href="{{ route('admin.moduls.index', ['tipe' => 'Ganjil', 'search' => $search]) }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition border {{ $tipeFilter === 'Ganjil' && $tipeFilter !== $activeSemester ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : ($tipeFilter === 'Ganjil' ? '' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') }}">
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition border shrink-0 {{ $tipeFilter === 'Ganjil' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
                 <i class="bi bi-sun text-[11px]"></i>
                 <span>Semester Ganjil</span>
-                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === 'Ganjil' && $tipeFilter !== $activeSemester ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === 'Ganjil' ? 'bg-white/20 text-white font-bold' : 'bg-slate-100 text-slate-600' }}">
                     {{ $counts['Ganjil'] ?? 0 }}
                 </span>
+                @if($activeSemester === 'Ganjil')
+                    <span class="w-1.5 h-1.5 rounded-full {{ $tipeFilter === 'Ganjil' ? 'bg-amber-300' : 'bg-indigo-500' }}" title="Semester Aktif"></span>
+                @endif
             </a>
 
             <a href="{{ route('admin.moduls.index', ['tipe' => 'Genap', 'search' => $search]) }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition border {{ $tipeFilter === 'Genap' && $tipeFilter !== $activeSemester ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : ($tipeFilter === 'Genap' ? '' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') }}">
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition border shrink-0 {{ $tipeFilter === 'Genap' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
                 <i class="bi bi-moon-stars text-[11px]"></i>
                 <span>Semester Genap</span>
-                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === 'Genap' && $tipeFilter !== $activeSemester ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === 'Genap' ? 'bg-white/20 text-white font-bold' : 'bg-slate-100 text-slate-600' }}">
                     {{ $counts['Genap'] ?? 0 }}
                 </span>
+                @if($activeSemester === 'Genap')
+                    <span class="w-1.5 h-1.5 rounded-full {{ $tipeFilter === 'Genap' ? 'bg-amber-300' : 'bg-emerald-500' }}" title="Semester Aktif"></span>
+                @endif
             </a>
 
             <a href="{{ route('admin.moduls.index', ['tipe' => 'Semua', 'search' => $search]) }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition border {{ $tipeFilter === 'Semua' ? 'bg-slate-800 text-white border-slate-800 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition border shrink-0 {{ $tipeFilter === 'Semua' ? 'bg-slate-800 text-white border-slate-800 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50' }}">
                 <i class="bi bi-collection text-[11px]"></i>
                 <span>Semua Modul</span>
-                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === 'Semua' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $tipeFilter === 'Semua' ? 'bg-white/20 text-white font-bold' : 'bg-slate-100 text-slate-600' }}">
                     {{ $counts['Semua'] ?? 0 }}
                 </span>
             </a>
@@ -97,9 +110,30 @@
 
         <!-- Toolbar Pencarian & Pengalih Tampilan -->
         <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <form method="GET" action="{{ route('admin.moduls.index') }}" class="flex items-center gap-3 flex-1">
-                <input type="hidden" name="tipe" value="{{ $tipeFilter }}">
+            <form method="GET" action="{{ route('admin.moduls.index') }}" class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+                @if(request()->has('tipe'))
+                    <input type="hidden" name="tipe" value="{{ $tipeFilter }}">
+                @endif
                 <input type="hidden" name="view" :value="viewMode">
+
+                <!-- Indikator Tahun Ajaran Aktif (Diatur Global dari Header) -->
+                <div class="flex items-center gap-2 shrink-0 px-3 py-2 bg-slate-50 border border-slate-200/90 rounded-xl text-xs font-bold text-slate-700 shadow-2xs"
+                     title="Tahun Ajaran aktif diatur terpusat di header atas dan berlaku ke seluruh menu sistem">
+                    <i class="bi bi-calendar-check text-brand-600"></i>
+                    <span>T.A. {{ $activeTahunAjaran }}</span>
+                    @if(App\Support\AcademicContext::isSessionFiltered())
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-amber-50 text-[10px] text-amber-700 border border-amber-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            Sesi Filter
+                        </span>
+                    @else
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 text-[10px] text-emerald-700 border border-emerald-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Aktif
+                        </span>
+                    @endif
+                </div>
+
                 <div class="relative flex-1">
                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                         <i class="bi bi-search"></i>
@@ -109,11 +143,11 @@
                            class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-brand-500 focus:bg-white transition">
                 </div>
 
-                @if($search)
-                    <a href="{{ route('admin.moduls.index', ['tipe' => $tipeFilter]) }}" 
-                       class="px-3.5 py-2 text-sm text-slate-500 hover:text-slate-800 border border-slate-200 hover:bg-slate-50 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap">
+                @if($search || request()->has('tipe'))
+                    <a href="{{ route('admin.moduls.index') }}" 
+                       class="px-3.5 py-2 text-xs text-slate-500 hover:text-slate-800 border border-slate-200 hover:bg-slate-50 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto">
                         <i class="bi bi-arrow-counterclockwise"></i>
-                        <span>Reset</span>
+                        <span>Reset Filter</span>
                     </a>
                 @endif
             </form>
@@ -155,14 +189,9 @@
                             </span>
                             
                             <div class="flex items-center gap-1.5">
-                                <!-- Badge Tahun Semester -->
-                                <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200/80">
-                                    {{ $modul->kode_tahun_semester }}
-                                </span>
-
                                 <!-- Badge Tipe Semester -->
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $modul->tipe_semester === 'Ganjil' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
-                                    {{ $modul->tipe_semester }}
+                                    Semester {{ $modul->tipe_semester }}
                                 </span>
                                 
                                 <span class="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
@@ -181,7 +210,7 @@
                                 </a>
                             </h3>
                         </div>
-                        <p class="text-xs text-slate-400 mt-1">{{ $modul->semester }}</p>
+                        <p class="text-xs text-slate-400 mt-1">Kurikulum Modul • Semester {{ $modul->tipe_semester }}</p>
 
                         <!-- Indikator Status Keaktifan pada Kalender -->
                         @if($modul->tipe_semester === $activeSemester)
@@ -196,12 +225,17 @@
                             </div>
                         @endif
 
-                        <!-- Koordinator Modul -->
+                        <!-- PJ Modul -->
                         <div class="mt-3 pt-3 border-t border-slate-100 text-xs">
-                            <span class="text-slate-400 text-[11px] block font-medium">Koordinator:</span>
-                            @if($modul->koordinator)
-                                <div class="font-semibold text-slate-800 mt-0.5 truncate" title="{{ $modul->koordinator->nama }}">
-                                    [{{ $modul->koordinator->kode }}] {{ $modul->koordinator->nama }}
+                            <span class="text-slate-400 text-[11px] block font-medium">PJ Modul:</span>
+                            @if($modul->pj_modul_list->isNotEmpty())
+                                <div class="space-y-1 mt-0.5">
+                                    @foreach($modul->pj_modul_list as $pj)
+                                        <div class="font-semibold text-slate-800 truncate text-[11px] flex items-center gap-1" title="{{ $pj->nama }}">
+                                            <span class="font-mono text-[10px] text-brand-700 bg-brand-50 px-1 py-0.2 rounded border border-brand-200">[{{ $pj->kode }}]</span>
+                                            <span class="truncate">{{ $pj->nama }}</span>
+                                        </div>
+                                    @endforeach
                                 </div>
                             @else
                                 <span class="text-slate-400 italic">Belum ditentukan</span>
@@ -271,14 +305,38 @@
                 </div>
             </div>
         @empty
-            <div class="col-span-full bg-white rounded-2xl border border-slate-200/80 p-12 text-center">
-                <i class="bi bi-journal-x text-3xl text-slate-400 mb-2"></i>
-                <p class="text-sm font-semibold text-slate-700">Tidak ada modul yang sesuai dengan filter pilihan.</p>
-                @if($tipeFilter !== 'Semua')
-                    <a href="{{ route('admin.moduls.index', ['tipe' => 'Semua']) }}" class="inline-block mt-3 text-xs text-brand-600 font-semibold hover:underline">
-                        Tampilkan Semua Modul (Ganjil & Genap)
+            <div class="col-span-full bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-4">
+                <div class="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center text-2xl mx-auto shadow-2xs">
+                    <i class="bi bi-journal-arrow-down"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-slate-800">
+                        @if($tahunAjaranFilter !== 'Semua')
+                            Belum Ada Data Modul di Tahun Ajaran {{ $tahunAjaranFilter }}
+                        @else
+                            Tidak ada modul yang sesuai dengan filter pilihan
+                        @endif
+                    </h3>
+                    <p class="text-xs text-slate-500 max-w-md mx-auto mt-1">
+                        @if($tahunAjaranFilter !== 'Semua')
+                            Anda dapat langsung menyalin modul dan mata kuliah yang sudah tersimpan dari Tahun Ajaran lain (seperti 2026/2027) agar tidak perlu membuat satu per satu.
+                        @else
+                            Silakan sesuaikan kata kunci pencarian atau buat modul perkuliahan baru.
+                        @endif
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <button type="button" @click="isCopyModalOpen = true"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition">
+                        <i class="bi bi-copy"></i>
+                        <span>Salin Modul dari T.A. Lain</span>
+                    </button>
+                    <a href="{{ route('admin.moduls.create', ['tahun_ajaran' => ($tahunAjaranFilter !== 'Semua' ? $tahunAjaranFilter : $activeTahunAjaran)]) }}"
+                       class="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition">
+                        <i class="bi bi-plus-lg"></i>
+                        <span>Tambah Modul Manual</span>
                     </a>
-                @endif
+                </div>
             </div>
         @endforelse
     </div>
@@ -293,7 +351,7 @@
                         <th class="px-5 py-3.5">Kode</th>
                         <th class="px-5 py-3.5">Nama Modul</th>
                         <th class="px-5 py-3.5">Semester & Termin</th>
-                        <th class="px-5 py-3.5">Koordinator</th>
+                        <th class="px-5 py-3.5">PJ Modul</th>
                         <th class="px-5 py-3.5 text-center">Mata Kuliah</th>
                         <th class="px-5 py-3.5 text-center">Jadwal Terplot</th>
                         <th class="px-5 py-3.5 text-center">Status</th>
@@ -337,28 +395,34 @@
                             <!-- Semester & Termin -->
                             <td class="px-5 py-4 whitespace-nowrap">
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200/80">
-                                        {{ $modul->kode_tahun_semester }}
-                                    </span>
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $modul->tipe_semester === 'Ganjil' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
-                                        {{ $modul->tipe_semester }}
+                                        Semester {{ $modul->tipe_semester }}
                                     </span>
                                     <span class="text-[11px] font-semibold text-slate-600">
                                         {{ $modul->termin }}
                                     </span>
+                                    @if($modul->tahun_ajaran)
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                                            {{ $modul->tahun_ajaran }}
+                                        </span>
+                                    @endif
                                 </div>
                             </td>
 
-                            <!-- Koordinator -->
+                            <!-- PJ Modul -->
                             <td class="px-5 py-4">
-                                @if($modul->koordinator)
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="px-1.5 py-0.5 bg-amber-50 border border-amber-200 rounded text-[10px] font-mono font-bold text-amber-800">
-                                            [{{ $modul->koordinator->kode }}]
-                                        </span>
-                                        <span class="text-xs text-slate-800 font-semibold truncate max-w-[150px]" title="{{ $modul->koordinator->nama }}">
-                                            {{ $modul->koordinator->nama }}
-                                        </span>
+                                @if($modul->pj_modul_list->isNotEmpty())
+                                    <div class="flex flex-col gap-1 max-w-[200px]">
+                                        @foreach($modul->pj_modul_list as $pj)
+                                            <div class="flex items-center gap-1.5 truncate">
+                                                <span class="px-1.5 py-0.5 bg-brand-50 border border-brand-200 rounded text-[10px] font-mono font-bold text-brand-800 shrink-0">
+                                                    [{{ $pj->kode }}]
+                                                </span>
+                                                <span class="text-xs text-slate-800 font-semibold truncate" title="{{ $pj->nama }}">
+                                                    {{ $pj->nama }}
+                                                </span>
+                                            </div>
+                                        @endforeach
                                     </div>
                                 @else
                                     <span class="text-xs text-slate-400 italic">Belum ditentukan</span>
@@ -445,15 +509,26 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-6 py-12 text-center text-slate-400">
-                                <div class="flex flex-col items-center justify-center">
-                                    <i class="bi bi-journal-x text-3xl mb-2 text-slate-300"></i>
-                                    <p class="font-semibold text-slate-700">Tidak ada modul yang sesuai dengan filter pilihan.</p>
-                                    @if($tipeFilter !== 'Semua')
-                                        <a href="{{ route('admin.moduls.index', ['tipe' => 'Semua']) }}" class="inline-block mt-2 text-xs text-brand-600 font-semibold hover:underline">
-                                            Tampilkan Semua Modul (Ganjil & Genap)
-                                        </a>
-                                    @endif
+                            <td colspan="9" class="px-6 py-10 text-center text-slate-400">
+                                <div class="flex flex-col items-center justify-center max-w-sm mx-auto space-y-2.5">
+                                    <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg">
+                                        <i class="bi bi-journal-arrow-down"></i>
+                                    </div>
+                                    <p class="font-bold text-slate-800 text-sm">
+                                        @if($tahunAjaranFilter !== 'Semua')
+                                            Belum Ada Modul di T.A. {{ $tahunAjaranFilter }}
+                                        @else
+                                            Tidak ada modul yang sesuai filter
+                                        @endif
+                                    </p>
+                                    <p class="text-xs text-slate-500">
+                                        Salin modul dari tahun ajaran lain agar materi dan jadwal siap digunakan.
+                                    </p>
+                                    <button type="button" @click="isCopyModalOpen = true"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition shadow-2xs mt-1">
+                                        <i class="bi bi-copy"></i>
+                                        <span>Salin Modul dari T.A. Lain</span>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -468,5 +543,343 @@
             {{ $moduls->links() }}
         </div>
     @endif
+
+    <!-- Modal Salin Modul dari Tahun Ajaran Lain -->
+    <div x-cloak x-show="isCopyModalOpen" class="fixed inset-0 z-50 overflow-y-auto" style="display: none;">
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity" @click="isCopyModalOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-md transform overflow-hidden rounded-2xl bg-white p-6 shadow-2xl transition-all border border-slate-200"
+                 @click.outside="isCopyModalOpen = false">
+                
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs">
+                            <i class="bi bi-copy text-base"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800">Salin Modul dari T.A. Lain</h3>
+                            <p class="text-[11px] text-slate-500">Duplikasi modul & mata kuliah ke tahun ajaran baru</p>
+                        </div>
+                    </div>
+                    <button type="button" @click="isCopyModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1">
+                        <i class="bi bi-x-lg text-sm"></i>
+                    </button>
+                </div>
+
+                <form action="{{ route('admin.moduls.copy-from-year') }}" method="POST" class="mt-4 space-y-4">
+                    @csrf
+                    
+                    <div>
+                        <label for="source_tahun_ajaran" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+                            Tahun Ajaran Sumber (Asal) <span class="text-rose-500">*</span>
+                        </label>
+                        <select name="source_tahun_ajaran" id="source_tahun_ajaran" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                            @foreach($daftarTahunAjaran as $th)
+                                <option value="{{ $th }}" {{ ($th === $activeTahunAjaran && $tahunAjaranFilter !== $activeTahunAjaran) ? 'selected' : '' }}>
+                                    T.A. {{ $th }} {{ $th === $activeTahunAjaran ? '(Aktif)' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="text-[11px] text-slate-400 mt-1">Pilih tahun ajaran yang modulnya ingin Anda salin.</p>
+                    </div>
+
+                    <div>
+                        <label for="target_tahun_ajaran" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+                            Tahun Ajaran Tujuan <span class="text-rose-500">*</span>
+                        </label>
+                        <select name="target_tahun_ajaran" id="target_tahun_ajaran" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                            @foreach($daftarTahunAjaran as $th)
+                                <option value="{{ $th }}" {{ ($tahunAjaranFilter !== 'Semua' && $th === $tahunAjaranFilter) ? 'selected' : '' }}>
+                                    T.A. {{ $th }} {{ $th === $activeTahunAjaran ? '(Aktif)' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="text-[11px] text-slate-400 mt-1">Modul akan ditambahkan ke tahun ajaran tujuan ini.</p>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-100">
+                        <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                            <input type="checkbox" name="include_mata_kuliah" value="1" checked
+                                   class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">
+                            <span class="text-xs text-slate-700 font-semibold">
+                                Salin beserta seluruh materi mata kuliah & praktikum di dalamnya
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <button type="button" @click="isCopyModalOpen = false"
+                                class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 transition">
+                            Batal
+                        </button>
+                        <button type="submit"
+                                class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center gap-1.5">
+                            <i class="bi bi-copy"></i>
+                            <span>Salin Modul Sekarang</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Tambah Modul dari Katalog Master -->
+    <div x-cloak x-show="isKatalogModalOpen" class="fixed inset-0 z-50 overflow-y-auto" style="display: none;"
+         x-data="{
+             searchKatalog: '',
+             targetTahunAjaran: '{{ $tahunAjaranFilter !== 'Semua' ? $tahunAjaranFilter : $activeTahunAjaran }}',
+             targetSemester: '{{ $tipeFilter !== 'Semua' ? $tipeFilter : $activeSemester }}',
+             targetTermin: 'Termin 4',
+             selectedMasterIds: [{{ request()->query('master_id') ? request()->query('master_id') . ',' : '' }}],
+             katalogList: {{ json_encode($masterModuls->map(fn($m) => [
+                 'id' => $m->id,
+                 'kode' => $m->kode,
+                 'nama' => $m->nama,
+                 'warna' => $m->warna,
+                 'keterangan' => $m->keterangan,
+             ])->values()) }},
+             existingModuls: {{ json_encode($existingModulsInYear->map(fn($em) => [
+                 'id' => $em->id,
+                 'master_modul_id' => $em->master_modul_id,
+                 'kode' => $em->kode,
+                 'tipe_semester' => $em->tipe_semester,
+                 'termin' => $em->termin,
+                 'tahun_ajaran' => $em->tahun_ajaran,
+             ])->values()) }},
+
+             isAlreadyOpened(masterId, kode) {
+                 return this.existingModuls.some(em => 
+                     em.tipe_semester === this.targetSemester && 
+                     (em.master_modul_id == masterId || em.kode === kode)
+                 );
+             },
+
+             getOpenedTermin(masterId, kode) {
+                 const found = this.existingModuls.find(em => 
+                     em.tipe_semester === this.targetSemester && 
+                     (em.master_modul_id == masterId || em.kode === kode)
+                 );
+                 return found ? found.termin : '';
+             },
+
+             get filteredKatalog() {
+                 if (!this.searchKatalog) return this.katalogList;
+                 const q = this.searchKatalog.toLowerCase().trim();
+                 return this.katalogList.filter(k => 
+                     k.nama.toLowerCase().includes(q) || 
+                     k.kode.toLowerCase().includes(q)
+                 );
+             },
+
+             toggleSelect(id, kode) {
+                 if (this.isAlreadyOpened(id, kode)) return;
+                 if (this.selectedMasterIds.includes(id)) {
+                     this.selectedMasterIds = this.selectedMasterIds.filter(x => x !== id);
+                 } else {
+                     this.selectedMasterIds.push(id);
+                 }
+             },
+
+             selectAllAvailable() {
+                 const available = this.filteredKatalog
+                     .filter(k => !this.isAlreadyOpened(k.id, k.kode))
+                     .map(k => k.id);
+                 this.selectedMasterIds = [...new Set([...this.selectedMasterIds, ...available])];
+             },
+
+             deselectAll() {
+                 this.selectedMasterIds = [];
+             }
+         }">
+        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity" @click="isKatalogModalOpen = false"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4">
+            <div class="relative w-full max-w-2xl transform overflow-hidden rounded-2xl bg-white p-6 shadow-2xl transition-all border border-slate-200"
+                 @click.outside="isKatalogModalOpen = false">
+                
+                <!-- Header Modal -->
+                <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shadow-2xs">
+                            <i class="bi bi-journal-plus text-xl"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Tambah Modul dari Katalog</h3>
+                            <p class="text-xs text-slate-500">Pilih modul kurikulum dari pustaka katalog untuk dibuka pada semester berjalan.</p>
+                        </div>
+                    </div>
+                    <button type="button" @click="isKatalogModalOpen = false" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
+                        <i class="bi bi-x-lg text-sm"></i>
+                    </button>
+                </div>
+
+                <form action="{{ route('admin.moduls.store-from-katalog') }}" method="POST" class="mt-4 space-y-4">
+                    @csrf
+                    
+                    <!-- Konteks Target Penempatan: Tahun Ajaran, Semester, & Termin -->
+                    <div class="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <!-- Tahun Ajaran Target -->
+                            <div>
+                                <label for="katalog_tahun_ajaran" class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                                    Tahun Ajaran Target <span class="text-rose-500">*</span>
+                                </label>
+                                <select name="tahun_ajaran" id="katalog_tahun_ajaran" x-model="targetTahunAjaran" required
+                                        class="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-brand-500">
+                                    @foreach($daftarTahunAjaran as $th)
+                                        <option value="{{ $th }}">
+                                            T.A. {{ $th }} {{ $th === $activeTahunAjaran ? '• Aktif' : '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <!-- Tipe Semester Target -->
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                                    Tipe Semester <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border text-xs font-bold cursor-pointer transition"
+                                           :class="targetSemester === 'Ganjil' ? 'bg-indigo-50 border-indigo-500 text-indigo-700 ring-1 ring-indigo-500 shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'">
+                                        <input type="radio" name="tipe_semester" value="Ganjil" x-model="targetSemester" class="sr-only">
+                                        <i class="bi bi-sun-fill text-[11px]"></i>
+                                        <span>Ganjil</span>
+                                    </label>
+                                    <label class="flex items-center justify-center gap-1.5 p-2 rounded-xl border text-xs font-bold cursor-pointer transition"
+                                           :class="targetSemester === 'Genap' ? 'bg-emerald-50 border-emerald-500 text-emerald-700 ring-1 ring-emerald-500 shadow-2xs' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'">
+                                        <input type="radio" name="tipe_semester" value="Genap" x-model="targetSemester" class="sr-only">
+                                        <i class="bi bi-moon-stars-fill text-[11px]"></i>
+                                        <span>Genap</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Perkiraan Periode Termin -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                                    Perkiraan Termin Modul <span class="text-rose-500">*</span>
+                                </label>
+                                <span class="text-[10px] text-slate-400">Penanda periode pembelajaran</span>
+                            </div>
+                            <div class="grid grid-cols-4 gap-1.5 mb-1.5">
+                                @foreach(['Termin 1', 'Termin 2', 'Termin 3', 'Termin 4'] as $t)
+                                    <button type="button" @click="targetTermin = '{{ $t }}'"
+                                            :class="targetTermin === '{{ $t }}' ? 'bg-brand-50 border-brand-500 text-brand-700 ring-1 ring-brand-500 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'"
+                                            class="py-1.5 px-2 border rounded-lg text-xs font-semibold transition text-center">
+                                        {{ $t }}
+                                    </button>
+                                @endforeach
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-medium text-slate-400">Preset:</span>
+                                <button type="button" @click="targetTermin = 'Termin 1 - 2'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100">Termin 1 - 2</button>
+                                <button type="button" @click="targetTermin = 'Termin 2 - 3'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100">Termin 2 - 3</button>
+                                <button type="button" @click="targetTermin = 'Termin 3 - 4'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100">Termin 3 - 4</button>
+                                <button type="button" @click="targetTermin = 'Termin 1 - 4 (Sepanjang Semester)'" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100">Sepanjang Semester</button>
+                            </div>
+                            <input type="hidden" name="termin" x-model="targetTermin">
+                        </div>
+                    </div>
+
+                    <!-- Toolbar Pencarian & Pilihan Cepat -->
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <div class="relative flex-1">
+                            <i class="bi bi-search absolute left-3 top-2.5 text-xs text-slate-400"></i>
+                            <input type="text" x-model="searchKatalog" placeholder="Cari modul di katalog..."
+                                   class="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-brand-500">
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" @click="selectAllAvailable()" class="px-2.5 py-1 text-[11px] font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg border border-brand-200/60 transition">
+                                Pilih Semua
+                            </button>
+                            <button type="button" @click="deselectAll()" class="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700 transition">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Daftar Modul dari Katalog (Max Height Scrollable) -->
+                    <div class="max-h-64 overflow-y-auto space-y-2 pr-1 border border-slate-100 rounded-xl p-2 bg-slate-50/50">
+                        <template x-for="k in filteredKatalog" :key="k.id">
+                            <div @click="toggleSelect(k.id, k.kode)"
+                                 :class="[
+                                     isAlreadyOpened(k.id, k.kode) 
+                                         ? 'opacity-60 bg-slate-100 border-slate-200 cursor-not-allowed' 
+                                         : (selectedMasterIds.includes(k.id) 
+                                             ? 'bg-brand-50/80 border-brand-500 ring-1 ring-brand-500 shadow-2xs cursor-pointer' 
+                                             : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50 cursor-pointer')
+                                 ]"
+                                 class="p-2.5 border rounded-xl flex items-center justify-between gap-2 transition select-none">
+                                
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition"
+                                         :class="selectedMasterIds.includes(k.id) ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300 bg-white'">
+                                        <i class="bi bi-check text-xs font-bold" x-show="selectedMasterIds.includes(k.id)"></i>
+                                    </div>
+                                    <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color: ' + k.warna"></span>
+                                    <div class="min-w-0">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <span class="font-mono text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 border border-slate-200" x-text="k.kode"></span>
+                                            <span class="text-xs font-bold text-slate-800 truncate" x-text="k.nama"></span>
+                                        </div>
+                                        <p class="text-[10px] text-slate-400 truncate mt-0.5" x-text="k.keterangan || 'Modul kurikulum kedokteran'"></p>
+                                    </div>
+                                </div>
+
+                                <div class="shrink-0 text-right">
+                                    <template x-if="isAlreadyOpened(k.id, k.kode)">
+                                        <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <i class="bi bi-check-circle-fill"></i>
+                                            <span x-text="'Sudah Ada (' + getOpenedTermin(k.id, k.kode) + ')'"></span>
+                                        </span>
+                                    </template>
+                                    <template x-if="!isAlreadyOpened(k.id, k.kode) && selectedMasterIds.includes(k.id)">
+                                        <span class="text-[10px] font-bold text-brand-600 bg-brand-100/60 px-2 py-0.5 rounded-md">
+                                            Siap Ditambahkan
+                                        </span>
+                                    </template>
+                                </div>
+
+                                <!-- Hidden inputs for selected IDs -->
+                                <input type="checkbox" name="master_modul_ids[]" :value="k.id" :checked="selectedMasterIds.includes(k.id)" class="hidden">
+                            </div>
+                        </template>
+
+                        <div x-show="filteredKatalog.length === 0" class="p-6 text-center text-xs text-slate-400">
+                            Tidak ditemukan modul katalog dengan kata kunci tersebut.
+                        </div>
+                    </div>
+
+                    <!-- Footer Modal -->
+                    <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <a href="{{ route('admin.moduls.create', ['tahun_ajaran' => ($tahunAjaranFilter !== 'Semua' ? $tahunAjaranFilter : $activeTahunAjaran)]) }}"
+                           class="text-xs text-brand-600 hover:text-brand-700 font-semibold inline-flex items-center gap-1">
+                            <span>Atau input modul baru secara manual</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </a>
+
+                        <div class="flex items-center justify-end gap-2">
+                            <button type="button" @click="isKatalogModalOpen = false"
+                                    class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 transition">
+                                Batal
+                            </button>
+                            <button type="submit" :disabled="selectedMasterIds.length === 0"
+                                    :class="selectedMasterIds.length > 0 ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'"
+                                    class="px-5 py-2 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5">
+                                <i class="bi bi-plus-circle-fill"></i>
+                                <span x-text="'Buka ' + (selectedMasterIds.length > 0 ? '(' + selectedMasterIds.length + ')' : '') + ' Modul ke Semester'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 </div>
 @endsection

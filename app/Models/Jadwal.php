@@ -14,6 +14,7 @@ class Jadwal extends Model
 
     protected $fillable = [
         'modul_id',
+        'pj_modul',
         'dosen_id',
         'mata_kuliah_id',
         'nama_kuliah',
@@ -25,6 +26,12 @@ class Jadwal extends Model
         'jam_selesai',
         'dosen_pendamping',
         'catatan',
+    ];
+
+    protected $appends = [
+        'pj_modul_list',
+        'dosen_pendamping_details',
+        'dosen_pengampu_list',
     ];
 
     protected function casts(): array
@@ -48,6 +55,58 @@ class Jadwal extends Model
     public function dosen()
     {
         return $this->belongsTo(Dosen::class, 'dosen_id');
+    }
+
+    /**
+     * Daftar objek Dosen yang menjadi PJ Modul untuk jadwal ini.
+     * Jika tidak diisi secara khusus, otomatis mewarisi dari Modul terkait.
+     * PJ Modul bisa lebih dari 1 orang dosen.
+     */
+    public function getPjModulListAttribute()
+    {
+        $kodes = [];
+        if (!empty($this->pj_modul)) {
+            $kodes = array_filter(array_map('trim', explode(',', $this->pj_modul)));
+        } elseif ($this->modul) {
+            return $this->modul->pj_modul_list;
+        }
+
+        if (empty($kodes)) {
+            return collect();
+        }
+
+        static $dosenByKode = null;
+        if ($dosenByKode === null) {
+            $dosenByKode = Dosen::all()->keyBy(fn($d) => strtoupper(trim($d->kode)));
+        }
+
+        $list = collect();
+        foreach ($kodes as $k) {
+            $kUpper = strtoupper($k);
+            if ($d = $dosenByKode->get($kUpper)) {
+                $list->push($d);
+            } else {
+                $list->push((object)[
+                    'id' => null,
+                    'kode' => $k,
+                    'nama' => $k,
+                ]);
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * String terformat dari seluruh PJ Modul untuk jadwal ini.
+     */
+    public function getPjModulFormattedAttribute(): string
+    {
+        $list = $this->pj_modul_list;
+        if ($list->isEmpty()) {
+            return '-';
+        }
+        return $list->map(fn($d) => "[{$d->kode}] {$d->nama}")->implode(', ');
     }
 
     /**
@@ -82,6 +141,7 @@ class Jadwal extends Model
             $d = $dosenCache->get($kode);
             $nama = $d ? $d->nama : '';
             $result[] = [
+                'id' => $d ? $d->id : null,
                 'kode' => $kode,
                 'nama' => $nama,
                 'label' => $nama ? "[{$kode}] {$nama}" : "[{$kode}]",
@@ -89,6 +149,28 @@ class Jadwal extends Model
         }
 
         return $result;
+    }
+
+    /**
+     * Seluruh Dosen Pengampu pada jadwal ini (posisi sejajar, tidak dipisahkan utama/pendamping).
+     */
+    public function getDosenPengampuListAttribute(): array
+    {
+        $list = [];
+        if ($this->dosen) {
+            $list[] = [
+                'id' => $this->dosen->id,
+                'kode' => $this->dosen->kode,
+                'nama' => $this->dosen->nama,
+                'label' => "[{$this->dosen->kode}] {$this->dosen->nama}",
+            ];
+        }
+        foreach ($this->dosen_pendamping_details as $dp) {
+            if (!$this->dosen || $dp['kode'] !== $this->dosen->kode) {
+                $list[] = $dp;
+            }
+        }
+        return $list;
     }
 
     /**
@@ -122,6 +204,14 @@ class Jadwal extends Model
                   ->orWhere('dosen_pendamping', 'like', "%{$dosenId}%");
             }
         });
+    }
+
+    /**
+     * Riwayat perubahan jadwal / reschedule audit trail.
+     */
+    public function histories()
+    {
+        return $this->hasMany(JadwalHistory::class, 'jadwal_id')->orderBy('created_at', 'desc');
     }
 }
 

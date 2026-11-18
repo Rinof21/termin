@@ -40,9 +40,9 @@
                 
                 <div class="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-600">
                     <div>
-                        <span class="text-slate-400">Koordinator Modul:</span>
+                        <span class="text-slate-400">PJ Modul:</span>
                         <strong class="text-slate-800 ml-1">
-                            {{ $modul->koordinator ? '[' . $modul->koordinator->kode . '] ' . $modul->koordinator->nama : 'Belum Ditentukan' }}
+                            {{ $modul->pj_modul_formatted }}
                         </strong>
                     </div>
                     <span class="text-slate-300">&bull;</span>

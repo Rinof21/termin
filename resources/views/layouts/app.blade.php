@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'Dashboard' }} - Panel Admin Termin</title>
+    <title>{{ $title ?? 'Dashboard' }} - SINAPS</title>
 
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -49,6 +49,10 @@
     </script>
     <style>
         [x-cloak] { display: none !important; }
+        /* Utility smooth touch scrolling & no-scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .touch-scroll { -webkit-overflow-scrolling: touch; }
     </style>
 </head>
 <body class="h-full font-sans antialiased text-slate-800 bg-slate-50" 
@@ -93,7 +97,7 @@
                             <i class="bi bi-shield-check"></i>
                         </div>
                         <div class="leading-tight">
-                            <span class="font-bold text-slate-900 text-base tracking-tight">TERMIN</span>
+                            <span class="font-bold text-slate-900 text-base tracking-tight">SINAPS</span>
                             <span class="block text-[10px] uppercase font-semibold text-brand-600 tracking-wider">Panel Admin</span>
                         </div>
                     </a>
@@ -117,6 +121,13 @@
                             <i class="bi bi-calendar3 text-lg {{ request()->routeIs('dashboard') || request()->routeIs('admin.jadwals.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
                             <span class="flex-1">Dashboard</span>
                         </a>
+
+                        <a href="{{ route('admin.roadmap.index') }}" 
+                           class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition {{ request()->routeIs('admin.roadmap.*') ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                            <i class="bi bi-rocket-takeoff text-lg {{ request()->routeIs('admin.roadmap.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
+                            <span class="flex-1">Roadmap Sistem</span>
+                            <span class="px-1.5 py-0.2 text-[10px] font-bold rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">Baru</span>
+                        </a>
                     </nav>
                 </div>
 
@@ -138,12 +149,19 @@
                             <span class="flex-1">Tahun Semester</span>
                         </a>
 
-                        <!-- Data Modul -->
+                        <!-- Katalog Master Modul (Independen, Pilihan B) -->
                         @can('lihat-modul')
+                        <a href="{{ route('admin.master-moduls.index') }}" 
+                           class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition {{ request()->routeIs('admin.master-moduls.*') ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                            <i class="bi bi-journal-bookmark text-lg {{ request()->routeIs('admin.master-moduls.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
+                            <span class="flex-1">Katalog Modul</span>
+                        </a>
+
+                        <!-- Plotting Modul Semester Berjalan -->
                         <a href="{{ route('admin.moduls.index') }}" 
                            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition {{ request()->routeIs('admin.moduls.*') ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
                             <i class="bi bi-journals text-lg {{ request()->routeIs('admin.moduls.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
-                            <span class="flex-1">Data Modul</span>
+                            <span class="flex-1">Modul Semester</span>
                         </a>
                         @endcan
 
@@ -155,6 +173,13 @@
                             <span class="flex-1">Data Dosen</span>
                         </a>
                         @endcan
+
+                        <!-- Data Ruangan -->
+                        <a href="{{ route('admin.ruangans.index') }}" 
+                           class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition {{ request()->routeIs('admin.ruangans.*') ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                            <i class="bi bi-door-open text-lg {{ request()->routeIs('admin.ruangans.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
+                            <span class="flex-1">Data Ruangan</span>
+                        </a>
                     </nav>
                 </div>
 
@@ -234,18 +259,50 @@
 
                 <!-- Bagian Kanan Header -->
                 <div class="flex items-center gap-2.5">
-                    <!-- Widget Pengalih Semester & Termin Aktif -->
-                    <div class="relative" x-data="{ openSwitcher: false }" @click.away="openSwitcher = false">
+                    <!-- Widget Pengalih Semester & Termin Aktif (Filter Sesi Admin) -->
+                    <div class="relative" 
+                         x-data="{ 
+                            openSwitcher: false,
+                            ta: '{{ $activeTahunAjaran ?? '2026/2027' }}',
+                            ts: '{{ $activeTahunSemester ?? '2026.1' }}',
+                            sem: '{{ $activeSemester ?? 'Ganjil' }}',
+                            termin: '{{ $activeTermin ? $activeTermin->nama : 'Termin' }}',
+                            isViewed: false
+                         }"
+                         @calendar-period-changed.window="
+                            ta = $event.detail.tahun_ajaran;
+                            ts = $event.detail.tahun_semester || ts;
+                            sem = $event.detail.tipe_semester;
+                            termin = $event.detail.termin_nama;
+                            isViewed = $event.detail.is_different;
+                         "
+                         @click.away="openSwitcher = false">
                         <button @click="openSwitcher = !openSwitcher" 
-                                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition shadow-xs {{ ($activeSemester ?? 'Ganjil') === 'Ganjil' ? 'bg-indigo-50/80 text-indigo-700 border-indigo-200 hover:bg-indigo-100' : 'bg-emerald-50/80 text-emerald-700 border-emerald-200 hover:bg-emerald-100' }}"
-                                title="Klik untuk mengganti Tahun Semester & Termin aktif">
-                            <span class="w-2 h-2 rounded-full {{ ($activeSemester ?? 'Ganjil') === 'Ganjil' ? 'bg-indigo-600' : 'bg-emerald-600' }} animate-pulse"></span>
-                            <span class="font-mono font-extrabold text-brand-700 bg-white px-1.5 py-0.5 rounded border border-slate-200/80 shadow-2xs">{{ $activeTahunSemester ?? '2026.1' }}</span>
-                            <span class="hidden sm:inline">Semester {{ $activeSemester ?? 'Ganjil' }}</span>
-                            <span class="text-slate-300 font-normal">|</span>
-                            <span class="font-bold text-slate-800">{{ $activeTermin ? $activeTermin->nama : 'Termin' }}</span>
-                            <span class="text-[10px] uppercase font-bold px-1.5 py-0.2 rounded bg-white/90 border border-slate-200/80 text-emerald-700 shadow-xs">Aktif</span>
-                            <i class="bi bi-chevron-down text-[10px] ml-0.5"></i>
+                                class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition shadow-xs max-w-[210px] sm:max-w-none"
+                                :class="isViewed ? 'bg-sky-50 text-sky-900 border-sky-300 hover:bg-sky-100 ring-2 ring-sky-300' : '{{ ($isSessionFiltered ?? false) ? 'bg-amber-50/90 text-amber-900 border-amber-300 hover:bg-amber-100' : (($activeSemester ?? 'Ganjil') === 'Ganjil' ? 'bg-indigo-50/80 text-indigo-700 border-indigo-200 hover:bg-indigo-100' : 'bg-emerald-50/80 text-emerald-700 border-emerald-200 hover:bg-emerald-100') }}'"
+                                title="Klik untuk memfilter Tahun Ajaran, Semester & Termin sesi ini (Halaman publik & admin lain tidak terpengaruh)">
+                            <span class="w-2 h-2 rounded-full shrink-0 animate-pulse"
+                                  :class="isViewed ? 'bg-sky-500' : '{{ ($isSessionFiltered ?? false) ? 'bg-amber-500' : (($activeSemester ?? 'Ganjil') === 'Ganjil' ? 'bg-indigo-600' : 'bg-emerald-600') }}'"></span>
+                            <span class="hidden sm:inline font-bold text-slate-800" x-text="'T.A. ' + ta">T.A. {{ $activeTahunAjaran ?? '2026/2027' }}</span>
+                            <span class="hidden sm:inline text-slate-300 font-normal">|</span>
+                            <span class="font-mono font-extrabold text-brand-700 bg-white px-1.5 py-0.5 rounded border border-slate-200/80 shadow-2xs shrink-0" x-text="ts">{{ $activeTahunSemester ?? '2026.1' }}</span>
+                            <span class="hidden md:inline" x-text="'Sem. ' + sem">Sem. {{ $activeSemester ?? 'Ganjil' }}</span>
+                            <span class="hidden md:inline text-slate-300 font-normal">|</span>
+                            <span class="font-bold text-slate-800 truncate" x-text="termin">{{ $activeTermin ? $activeTermin->nama : 'Termin' }}</span>
+                            
+                            <template x-if="isViewed">
+                                <span class="text-[10px] uppercase font-bold px-1.5 py-0.2 rounded bg-sky-200 text-sky-900 shadow-xs shrink-0" title="Menampilkan periode yang sedang Anda lihat di kalender">Kalender</span>
+                            </template>
+                            <template x-if="!isViewed">
+                                <span class="shrink-0">
+                                    @if($isSessionFiltered ?? false)
+                                        <span class="text-[10px] uppercase font-bold px-1.5 py-0.2 rounded bg-amber-200/90 border border-amber-300 text-amber-900 shadow-xs" title="Filter sesi aktif khusus akun ini">Filter</span>
+                                    @else
+                                        <span class="text-[10px] uppercase font-bold px-1.5 py-0.2 rounded bg-white/90 border border-slate-200/80 text-emerald-700 shadow-xs" title="Mengikuti periode resmi sistem">Aktif</span>
+                                    @endif
+                                </span>
+                            </template>
+                            <i class="bi bi-chevron-down text-[10px] ml-0.5 shrink-0"></i>
                         </button>
 
                         <!-- Dropdown Pilihan Semester & Termin -->
@@ -256,87 +313,97 @@
                              x-transition:leave="transition ease-in duration-75"
                              x-transition:leave-start="transform opacity-100 scale-100"
                              x-transition:leave-end="transform opacity-0 scale-95"
-                             class="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-2.5 z-50">
-                            <!-- Bagian 1: Pilih Tahun Semester Akademik (2026.1, 2026.2, 2027.1, 2027.2) -->
-                            <div class="px-4 py-2 border-b border-slate-100">
-                                <div class="flex items-center justify-between mb-2">
-                                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Tahun Semester</p>
-                                    <div class="flex items-center gap-2">
-                                        <a href="{{ route('admin.semesters.create') }}" 
-                                           class="text-[10px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2 py-0.5 rounded border border-brand-200 transition">
-                                            + Tambah
-                                        </a>
-                                    </div>
+                             class="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-96 max-w-sm max-h-[85vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-2.5 z-50">
+                            
+                            <!-- Header Info -->
+                            <div class="px-4 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                                <div>
+                                    <h4 class="text-xs font-bold text-slate-800">Filter Tampilan (Sesi Ini)</h4>
+                                    <p class="text-[10px] text-slate-400">Hanya untuk sesi Anda, halaman publik & admin lain tidak terpengaruh</p>
                                 </div>
-                                <div class="grid grid-cols-2 gap-2">
-                                    @foreach($availableTahunSemesters as $tsCode)
-                                        @php
-                                            $isGenap = str_ends_with($tsCode, '.2');
-                                            $isCurrent = ($activeTahunSemester ?? '2026.1') === $tsCode;
-                                        @endphp
-                                        <form action="{{ route('admin.settings.semester') }}" method="POST">
-                                            @csrf
-                                            <input type="hidden" name="tahun_semester" value="{{ $tsCode }}">
-                                            <button type="submit" 
-                                                    class="w-full text-center px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between transition {{ $isCurrent ? ($isGenap ? 'bg-emerald-600 text-white shadow-xs' : 'bg-indigo-600 text-white shadow-xs') : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200' }}">
-                                                <div class="flex items-center gap-1.5">
-                                                    <i class="bi {{ $isGenap ? 'bi-moon-stars' : 'bi-sun' }}"></i>
-                                                    <span class="font-mono font-bold">{{ $tsCode }}</span>
-                                                </div>
-                                                <span class="text-[10px] opacity-85 font-medium">{{ $isGenap ? 'Genap' : 'Ganjil' }}</span>
-                                            </button>
-                                        </form>
-                                    @endforeach
-                                </div>
-                            </div>
-
-                            <!-- Bagian 2: Pilih Termin Aktif Berjalan -->
-                            <div class="px-4 py-2.5">
-                                <div class="flex items-center justify-between mb-2">
-                                    <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pilih Termin Aktif ({{ $activeTahunSemester ?? '2026.1' }})</p>
-                                    <span class="text-[10px] text-slate-500 font-medium">6 Minggu / Termin</span>
-                                </div>
-                                <div class="grid grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                                    @php
-                                        $currentTermins = ($allTermins ?? collect())->filter(function($t) use ($activeTahunSemester, $activeSemester) {
-                                            return $t->tahun_semester === $activeTahunSemester || $t->tipe_semester === $activeSemester;
-                                        })->sortBy('nomor');
-                                    @endphp
-                                    @foreach($currentTermins as $terminItem)
-                                        <form action="{{ route('admin.termins.activate', $terminItem) }}" method="POST">
-                                            @csrf
-                                            <button type="submit" 
-                                                    title="{{ $terminItem->nama }} ({{ $terminItem->rentang_tanggal }})"
-                                                    class="w-full py-1.5 rounded-xl text-xs font-bold text-center transition {{ $terminItem->is_aktif ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-400' : 'bg-slate-50 text-slate-700 hover:bg-brand-50 hover:text-brand-700 border border-slate-200' }}">
-                                                T{{ $terminItem->nomor }}
-                                            </button>
-                                        </form>
-                                    @endforeach
-                                </div>
-                                @if($activeTermin)
-                                    <div class="mt-2.5 p-2 bg-slate-50 rounded-xl border border-slate-100 text-[11px] text-slate-600 flex items-center justify-between gap-1">
-                                        <div>
-                                            <span class="font-bold text-slate-800">{{ $activeTermin->nama }}:</span> {{ $activeTermin->rentang_tanggal }}
-                                        </div>
-                                        <a href="{{ route('admin.termins.show', $activeTermin) }}" 
-                                           class="text-[10px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200 transition shrink-0"
-                                           title="Buka Laporan Beban Mengajar Dosen">
-                                            <i class="bi bi-file-earmark-spreadsheet"></i> Laporan
-                                        </a>
-                                    </div>
+                                @if($isSessionFiltered ?? false)
+                                    <form action="{{ route('admin.context.reset') }}" method="POST">
+                                        @csrf
+                                        <button type="submit" 
+                                                title="Reset filter ke periode resmi akademik"
+                                                class="text-[10px] font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2 py-0.5 rounded-lg transition">
+                                            Reset Filter
+                                        </button>
+                                    </form>
                                 @endif
                             </div>
 
-                            <!-- Footer Link ke Kelola Semester & Termin -->
-                            <div class="pt-2 px-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                                <a href="{{ route('admin.semesters.index') }}" class="font-semibold text-slate-600 hover:text-indigo-600 transition flex items-center gap-1">
-                                    <i class="bi bi-mortarboard text-indigo-600"></i>
-                                    <span>Kelola Semester</span>
-                                </a>
-                                <a href="{{ route('admin.termins.index') }}" class="font-semibold text-brand-600 hover:text-brand-700 hover:underline flex items-center gap-1">
-                                    <span>Kelola Termin</span>
-                                    <i class="bi bi-arrow-right"></i>
-                                </a>
+                            @if($isSessionFiltered ?? false)
+                                <div class="mx-3 mt-2 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-[10px] text-amber-800 flex items-center justify-between gap-1">
+                                    <div class="flex items-center gap-1.5">
+                                        <i class="bi bi-funnel-fill text-amber-600"></i>
+                                        <span>Filter aktif hanya untuk sesi Anda saat ini</span>
+                                    </div>
+                                    <span class="text-[9px] text-amber-700 font-semibold">Publik: T.A. {{ $officialTahunAjaran }} (Sem. {{ $officialSemester }})</span>
+                                </div>
+                            @endif
+
+                            <!-- Daftar Tahun Ajaran & Semester Berjalan -->
+                            <div class="px-4 py-2.5 overflow-y-auto max-h-60 space-y-2.5">
+                                @php
+                                    $groupedSemesters = ($allSemesters ?? collect())->groupBy('tahun_ajaran');
+                                @endphp
+
+                                @forelse($groupedSemesters as $ta => $semestersGroup)
+                                    @php
+                                        $isGroupActive = $semestersGroup->contains('kode', $activeTahunSemester);
+                                    @endphp
+                                    <div class="rounded-xl border {{ $isGroupActive ? 'border-brand-200 bg-brand-50/20' : 'border-slate-200/80 bg-slate-50/50' }} p-2.5 transition">
+                                        <div class="flex items-center justify-between mb-2">
+                                            <div class="flex items-center gap-1.5">
+                                                <i class="bi bi-calendar3 text-xs {{ $isGroupActive ? 'text-brand-600' : 'text-slate-400' }}"></i>
+                                                <span class="text-xs font-bold {{ $isGroupActive ? 'text-brand-900' : 'text-slate-700' }}">
+                                                    T.A. {{ $ta ?: 'Umum' }}
+                                                </span>
+                                            </div>
+                                            @if($isGroupActive)
+                                                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full {{ ($isSessionFiltered ?? false) ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300' }}">
+                                                    {{ ($isSessionFiltered ?? false) ? 'Filter Dipilih' : 'Resmi Aktif' }}
+                                                </span>
+                                            @endif
+                                        </div>
+
+                                        <div class="grid grid-cols-2 gap-2">
+                                            @foreach($semestersGroup as $sem)
+                                                @php
+                                                    $isThisActive = ($sem->kode === $activeTahunSemester);
+                                                @endphp
+                                                @if($isThisActive)
+                                                    <div class="px-2.5 py-2 rounded-xl text-xs font-bold border {{ ($isSessionFiltered ?? false) ? 'bg-amber-500 text-white border-amber-500' : 'bg-emerald-600 text-white border-emerald-600' }} shadow-xs flex items-center justify-between">
+                                                        <div class="flex flex-col text-left">
+                                                            <span class="text-[10px] font-mono opacity-90">{{ $sem->kode }}</span>
+                                                            <span class="text-xs font-extrabold leading-tight">Sem. {{ $sem->tipe }}</span>
+                                                        </div>
+                                                        <i class="bi bi-check-circle-fill text-sm {{ ($isSessionFiltered ?? false) ? 'text-amber-200' : 'text-emerald-200' }}"></i>
+                                                    </div>
+                                                @else
+                                                    <form action="{{ route('admin.context.switch') }}" method="POST">
+                                                        @csrf
+                                                        <input type="hidden" name="tahun_semester" value="{{ $sem->kode }}">
+                                                        <button type="submit" 
+                                                                title="Filter tampilan sesi ke {{ $sem->nama }} ({{ $sem->kode }})"
+                                                                class="w-full px-2.5 py-2 rounded-xl text-xs font-bold border transition text-left flex items-center justify-between bg-white text-slate-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 border-slate-200 shadow-2xs">
+                                                            <div class="flex flex-col text-left">
+                                                                <span class="text-[10px] font-mono text-slate-400">{{ $sem->kode }}</span>
+                                                                <span class="text-xs leading-tight">Sem. {{ $sem->tipe }}</span>
+                                                            </div>
+                                                            <i class="bi bi-funnel text-xs text-slate-300 group-hover:text-brand-500"></i>
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @empty
+                                    <div class="text-center py-4 text-xs text-slate-500">
+                                        Belum ada data semester tersedia.
+                                    </div>
+                                @endforelse
                             </div>
                         </div>
                     </div>
@@ -385,7 +452,7 @@
             </header>
 
             <!-- Isi Halaman (Container Fluid: Lebar Penuh) -->
-            <main class="flex-1 p-4 md:p-6 lg:p-8 w-full">
+            <main class="flex-1 p-3.5 sm:p-5 md:p-6 lg:p-8 w-full max-w-full overflow-x-hidden">
                 <!-- Notifikasi Berhasil -->
                 @if (session('success'))
                     <div x-data="{ show: true }" x-show="show" class="mb-6 flex items-center justify-between p-4 text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl shadow-xs">

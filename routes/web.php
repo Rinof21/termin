@@ -1,14 +1,18 @@
 <?php
 
+use App\Http\Controllers\AcademicContextController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenController;
 use App\Http\Controllers\JadwalController;
+use App\Http\Controllers\MasterModulController;
 use App\Http\Controllers\MataKuliahController;
 use App\Http\Controllers\ModulController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\PublicScheduleController;
+use App\Http\Controllers\RoadmapController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\RuanganController;
 use App\Http\Controllers\SemesterController;
 use App\Http\Controllers\TerminController;
 use App\Http\Controllers\UserController;
@@ -46,6 +50,8 @@ Route::middleware('auth')->group(function () {
         Route::get('jadwals/table', [JadwalController::class, 'table'])->name('jadwals.table');
         Route::get('jadwals/matrix', [JadwalController::class, 'matrix'])->name('jadwals.matrix');
         Route::get('jadwals/events', [JadwalController::class, 'events'])->name('jadwals.events');
+        Route::get('jadwals/modules-for-date', [JadwalController::class, 'modulesForDate'])->name('jadwals.modules-for-date');
+        Route::get('jadwals/check-conflict', [JadwalController::class, 'checkConflictApi'])->name('jadwals.check-conflict');
         Route::post('jadwals/bulk-delete', [JadwalController::class, 'bulkDelete'])->name('jadwals.bulk-delete');
         Route::post('jadwals/bulk-restore', [JadwalController::class, 'bulkRestore'])->name('jadwals.bulk-restore');
         Route::post('jadwals/bulk-force-delete', [JadwalController::class, 'bulkForceDelete'])->name('jadwals.bulk-force-delete');
@@ -53,6 +59,10 @@ Route::middleware('auth')->group(function () {
         Route::post('jadwals/{id}/restore', [JadwalController::class, 'restore'])->name('jadwals.restore');
         Route::delete('jadwals/{id}/force-delete', [JadwalController::class, 'forceDelete'])->name('jadwals.force-delete');
         Route::resource('jadwals', JadwalController::class)->except(['index']);
+
+        // Filter Konteks Akademik Sesi Admin (T.A. / Semester / Termin lokal sesi)
+        Route::post('context/switch', [AcademicContextController::class, 'switch'])->name('context.switch');
+        Route::post('context/reset', [AcademicContextController::class, 'reset'])->name('context.reset');
 
         // Pengaturan Sistem (Semester Aktif)
         Route::post('settings/semester', [ModulController::class, 'switchSemester'])->name('settings.semester');
@@ -66,9 +76,17 @@ Route::middleware('auth')->group(function () {
         Route::post('termins/bulk-delete', [TerminController::class, 'bulkDelete'])->name('termins.bulk-delete');
         Route::post('termins/{termin}/activate', [TerminController::class, 'activate'])->name('termins.activate');
         Route::get('termins/{termin}/export', [TerminController::class, 'export'])->name('termins.export');
+        Route::get('termins/{termin}/export-xlsx', [TerminController::class, 'exportXlsx'])->name('termins.export-xlsx');
+        Route::get('termins/{termin}/print', [TerminController::class, 'printLaporan'])->name('termins.print');
         Route::resource('termins', TerminController::class);
 
-        // Data Modul & Mata Kuliah di dalam Modul
+        // Katalog Master Modul Kurikulum (Independen, Pilihan B)
+        Route::post('master-moduls/bulk-delete', [MasterModulController::class, 'bulkDelete'])->name('master-moduls.bulk-delete');
+        Route::resource('master-moduls', MasterModulController::class);
+
+        // Data Modul & Mata Kuliah di dalam Modul (Plotting Semester Berjalan)
+        Route::post('moduls/copy-from-year', [ModulController::class, 'copyFromYear'])->name('moduls.copy-from-year');
+        Route::post('moduls/store-from-katalog', [ModulController::class, 'storeFromKatalog'])->name('moduls.store-from-katalog');
         Route::post('moduls/{modul}/duplicate', [ModulController::class, 'duplicate'])->name('moduls.duplicate');
         Route::post('moduls/{modul}/mata-kuliahs/{mata_kuliah}/duplicate', [MataKuliahController::class, 'duplicate'])->name('moduls.mata-kuliahs.duplicate');
         Route::post('moduls/{modul}/mata-kuliahs/bulk-delete', [MataKuliahController::class, 'bulkDelete'])->name('moduls.mata-kuliahs.bulk-delete');
@@ -76,8 +94,18 @@ Route::middleware('auth')->group(function () {
         Route::resource('moduls', ModulController::class);
 
         // Data Dosen
+        Route::get('dosens/export-xlsx', [DosenController::class, 'exportXlsx'])->name('dosens.export-xlsx');
+        Route::get('dosens/template-xlsx', [DosenController::class, 'templateXlsx'])->name('dosens.template-xlsx');
+        Route::post('dosens/import-xlsx', [DosenController::class, 'importXlsx'])->name('dosens.import-xlsx');
         Route::post('dosens/quick-store', [DosenController::class, 'quickStore'])->name('dosens.quick-store');
         Route::post('dosens/bulk-delete', [DosenController::class, 'bulkDelete'])->name('dosens.bulk-delete');
         Route::resource('dosens', DosenController::class);
+
+        // Data Ruangan (Master Ruang Kuliah & Laboratorium FK)
+        Route::post('ruangans/bulk-delete', [RuanganController::class, 'bulkDelete'])->name('ruangans.bulk-delete');
+        Route::resource('ruangans', RuanganController::class);
+
+        // Informasi Roadmap Pengembangan & Changelog Fitur
+        Route::get('roadmap', [RoadmapController::class, 'index'])->name('roadmap.index');
     });
 });

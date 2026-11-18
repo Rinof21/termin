@@ -42,7 +42,7 @@ class SemesterController extends Controller
     {
         Semester::setActive($semester);
 
-        // Cari termin yang khusus terhubung dengan tahun_semester ini jika ada
+        // Cari termin yang khusus terhubung dengan semester ini jika ada
         $termin = Termin::where('tahun_semester', $semester->kode)->where('nomor', 4)->first()
             ?: Termin::where('tahun_semester', $semester->kode)->first();
 
@@ -52,7 +52,7 @@ class SemesterController extends Controller
 
         return redirect()->back()->with(
             'success',
-            "{$semester->nama} ({$semester->kode}) berhasil diaktifkan sebagai semester akademik berjalan!"
+            "T.A. {$semester->tahun_ajaran} - {$semester->nama} ({$semester->kode}) berhasil diaktifkan secara global!"
         );
     }
 

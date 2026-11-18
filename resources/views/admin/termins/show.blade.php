@@ -40,20 +40,29 @@
 
         <!-- Tombol Aksi -->
         <div class="flex items-center gap-2 flex-wrap">
-            <!-- Export CSV Excel -->
-            <a :href="'{{ route('admin.termins.export', $termin) }}?target_beban=' + targetBeban" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold shadow-xs transition"
-               title="Unduh laporan ini dalam format file CSV / Excel">
-                <i class="bi bi-file-earmark-spreadsheet-fill text-sm"></i>
-                <span>Export Excel</span>
+            <!-- Export Excel .XLSX -->
+            <a :href="'{{ route('admin.termins.export-xlsx', $termin) }}?target_beban=' + targetBeban" 
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs transition"
+               title="Unduh laporan ini dalam format file Microsoft Excel (.xlsx)">
+                <i class="bi bi-file-earmark-excel-fill text-sm"></i>
+                <span>Export Excel (.xlsx)</span>
             </a>
 
-            <!-- Cetak / Print -->
+            <!-- Cetak Resmi Dekanat -->
+            <a :href="'{{ route('admin.termins.print', $termin) }}?target_beban=' + targetBeban" 
+               target="_blank"
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-xs transition"
+               title="Buka format cetak resmi dengan KOP dan tanda tangan Dekanat">
+                <i class="bi bi-file-earmark-pdf-fill text-sm"></i>
+                <span>Cetak Dokumen Resmi</span>
+            </a>
+
+            <!-- Cetak Cepat Halaman -->
             <button type="button" @click="window.print()" 
-                    class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition"
-                    title="Cetak laporan">
+                    class="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition"
+                    title="Cetak cepat tampilan layar ini">
                 <i class="bi bi-printer text-sm"></i>
-                <span>Cetak</span>
+                <span>Cetak Cepat</span>
             </button>
 
             <!-- Kalender Termin -->

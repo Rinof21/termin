@@ -39,11 +39,22 @@
             </div>
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-xs uppercase font-extrabold text-brand-700 tracking-wider">Status Termin Berjalan Saat Ini</span>
-                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                        Aktif
-                    </span>
+                    @if($isSessionFiltered ?? false)
+                        <span class="text-xs uppercase font-extrabold text-amber-700 tracking-wider">Status Termin (Filter Sesi Anda)</span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            <i class="bi bi-funnel-fill text-[10px]"></i>
+                            Filter Aktif
+                        </span>
+                        <span class="text-[11px] text-slate-500">
+                            (Periode Resmi Sistem: {{ $officialTermin ? $officialTermin->nama . ' - ' . $officialTahunAjaran : $officialTahunAjaran }})
+                        </span>
+                    @else
+                        <span class="text-xs uppercase font-extrabold text-brand-700 tracking-wider">Status Termin Berjalan Saat Ini</span>
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                            Aktif
+                        </span>
+                    @endif
                 </div>
                 <div class="text-base sm:text-lg font-bold text-slate-900 mt-0.5 flex items-center gap-2">
                     <span class="font-mono text-sm font-extrabold text-brand-700 bg-white px-2 py-0.5 rounded-lg border border-brand-200 shadow-2xs">
@@ -61,17 +72,17 @@
             </div>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
             @if($activeTermin)
                 <a href="{{ route('admin.termins.show', $activeTermin) }}" 
-                   class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5"
+                   class="flex-1 sm:flex-initial px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5"
                    title="Lihat Laporan Beban Mengajar Dosen pada Termin Aktif">
                     <i class="bi bi-file-earmark-spreadsheet"></i>
                     <span>Laporan Mengajar Dosen</span>
                 </a>
             @endif
             <a href="{{ route('admin.jadwals.index') }}" 
-               class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 shadow-xs transition flex items-center gap-1.5">
+               class="flex-1 sm:flex-initial px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 shadow-xs transition flex items-center justify-center gap-1.5">
                 <i class="bi bi-calendar3 text-brand-600"></i>
                 <span>Buka Kalender Termin</span>
             </a>
@@ -81,7 +92,7 @@
     <!-- Filter Tab Semester & Pencarian -->
     <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <!-- Tab Filter Semester -->
-        <div class="inline-flex p-1 bg-slate-100/80 rounded-2xl border border-slate-200/60 overflow-x-auto text-xs font-semibold">
+        <div class="inline-flex p-1 bg-slate-100/80 rounded-2xl border border-slate-200/60 overflow-x-auto no-scrollbar touch-scroll text-xs font-semibold">
             <a href="{{ route('admin.termins.index', ['tipe' => 'Ganjil', 'search' => $search]) }}" 
                class="px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap {{ $tipeFilter === 'Ganjil' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900' }}">
                 <i class="bi bi-sun {{ $tipeFilter === 'Ganjil' ? 'text-indigo-600' : 'text-slate-400' }}"></i>
@@ -109,25 +120,45 @@
             </a>
         </div>
 
-        <!-- Form Pencarian -->
-        <div class="relative min-w-[260px]">
-            <form method="GET" action="{{ route('admin.termins.index') }}" class="flex items-center gap-2">
-                <input type="hidden" name="tipe" value="{{ $tipeFilter }}">
-                <div class="relative w-full">
-                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <i class="bi bi-search text-xs"></i>
-                    </div>
-                    <input type="text" name="search" value="{{ $search }}"
-                           placeholder="Cari termin, tahun ajaran..."
-                           class="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-brand-500 transition">
-                </div>
-                @if($search)
-                    <a href="{{ route('admin.termins.index', ['tipe' => $tipeFilter]) }}" 
-                       class="p-1.5 text-slate-400 hover:text-slate-700 text-xs" title="Reset">
-                        <i class="bi bi-x-circle-fill"></i>
-                    </a>
+        <div class="flex items-center gap-2.5">
+            <!-- Indikator Tahun Ajaran Aktif (Diatur Global dari Header) -->
+            <div class="flex items-center gap-2 shrink-0 px-3 py-2 bg-slate-50 border border-slate-200/90 rounded-xl text-xs font-bold text-slate-700 shadow-2xs"
+                 title="Tahun Ajaran aktif diatur terpusat di header atas dan berlaku ke seluruh menu sistem">
+                <i class="bi bi-calendar-check text-brand-600"></i>
+                <span>T.A. {{ $activeTahunAjaran }}</span>
+                @if($isSessionFiltered ?? false)
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-amber-50 text-[10px] text-amber-700 border border-amber-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                        Sesi Filter
+                    </span>
+                @else
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 text-[10px] text-emerald-700 border border-emerald-200">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        Aktif
+                    </span>
                 @endif
-            </form>
+            </div>
+
+            <!-- Form Pencarian -->
+            <div class="relative min-w-[240px]">
+                <form method="GET" action="{{ route('admin.termins.index') }}" class="flex items-center gap-2">
+                    <input type="hidden" name="tipe" value="{{ $tipeFilter }}">
+                    <div class="relative w-full">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                            <i class="bi bi-search text-xs"></i>
+                        </div>
+                        <input type="text" name="search" value="{{ $search }}"
+                               placeholder="Cari termin, kode..."
+                               class="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-brand-500 transition">
+                    </div>
+                    @if($search)
+                        <a href="{{ route('admin.termins.index', ['tipe' => $tipeFilter]) }}" 
+                           class="p-1.5 text-slate-400 hover:text-slate-700 text-xs" title="Reset">
+                            <i class="bi bi-x-circle-fill"></i>
+                        </a>
+                    @endif
+                </form>
+            </div>
         </div>
     </div>
 
@@ -193,16 +224,19 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                     @forelse($termins as $termin)
-                        <tr class="hover:bg-slate-50/70 transition group {{ $termin->is_aktif ? 'bg-emerald-50/25' : '' }}">
+                        @php
+                            $isThisActiveTermin = ($activeTermin && $termin->id === $activeTermin->id);
+                        @endphp
+                        <tr class="hover:bg-slate-50/70 transition group {{ $isThisActiveTermin ? (($isSessionFiltered ?? false) ? 'bg-amber-50/30' : 'bg-emerald-50/30') : ($termin->is_aktif ? 'bg-emerald-50/20' : '') }}">
                             <!-- Checkbox Row -->
                             <td x-show="isSelectMode" x-cloak class="px-4 py-3.5 text-center">
-                                @if(!$termin->is_aktif)
+                                @if(!$termin->is_aktif && !$isThisActiveTermin)
                                     <input type="checkbox" 
                                            value="{{ $termin->id }}" 
                                            x-model="selectedIds"
                                            class="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
                                 @else
-                                    <span title="Termin aktif tidak dapat dipilih untuk dihapus">
+                                    <span title="Termin aktif atau sedang dipilih pada sesi tidak dapat dihapus">
                                         <i class="bi bi-lock-fill text-slate-300 text-xs"></i>
                                     </span>
                                 @endif
@@ -218,7 +252,7 @@
                                 <a href="{{ route('admin.termins.show', $termin) }}" 
                                    class="flex items-center gap-2.5 group cursor-pointer"
                                    title="Klik untuk membuka Laporan Mengajar Dosen selama periode {{ $termin->nama }}">
-                                    <div class="w-8 h-8 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 {{ $termin->is_aktif ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 group-hover:bg-brand-50 group-hover:text-brand-700' }} transition">
+                                    <div class="w-8 h-8 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 {{ $isThisActiveTermin ? (($isSessionFiltered ?? false) ? 'bg-amber-500 text-white shadow-xs' : 'bg-emerald-600 text-white shadow-xs') : ($termin->is_aktif ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 group-hover:bg-brand-50 group-hover:text-brand-700') }} transition">
                                         T{{ $termin->nomor }}
                                     </div>
                                     <div>
@@ -319,14 +353,25 @@
 
                             <!-- Status Termin -->
                             <td class="px-4 py-3.5 text-center">
-                                @if($termin->is_aktif)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs">
-                                        <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                                        Termin Aktif
+                                @if($isThisActiveTermin)
+                                    @if($isSessionFiltered ?? false)
+                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-xs">
+                                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                            Filter Sesi Ini
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                                            Termin Aktif
+                                        </span>
+                                    @endif
+                                @elseif($termin->is_aktif)
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Resmi Sistem
                                     </span>
                                 @else
                                     <form action="{{ route('admin.termins.activate', $termin) }}" method="POST" class="inline-block"
-                                          data-confirm="Aktifkan {{ $termin->nama }} (Semester {{ $termin->tipe_semester }}) sebagai termin perkuliahan saat ini?"
+                                          data-confirm="Aktifkan {{ $termin->nama }} (Semester {{ $termin->tipe_semester }} {{ $termin->tahun_ajaran }}) sebagai termin perkuliahan resmi sistem?"
                                           data-confirm-title="Aktifkan Termin">
                                         @csrf
                                         <button type="submit" 

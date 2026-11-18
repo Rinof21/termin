@@ -106,18 +106,17 @@
                 </div>
             </div>
 
-            <!-- Checkbox Jadikan Semester Aktif -->
-            <div class="flex items-start gap-3 p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl">
-                <div class="flex items-center h-5">
-                    <input type="checkbox" name="is_aktif" id="is_aktif" value="1" {{ old('is_aktif') ? 'checked' : '' }}
-                           class="w-4 h-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+            <!-- Info Deteksi Otomatis Periode -->
+            <div class="flex items-start gap-3 p-4 bg-sky-50/70 border border-sky-200 rounded-2xl">
+                <div class="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                    <i class="bi bi-calendar-check"></i>
                 </div>
                 <div>
-                    <label for="is_aktif" class="text-xs font-bold text-emerald-900 cursor-pointer">
-                        Jadikan sebagai Tahun Semester Aktif Saat Ini
-                    </label>
-                    <p class="text-[11px] text-emerald-700 mt-0.5">
-                        Jika dicentang, seluruh data modul dan kalender perkuliahan akan otomatis diarahkan ke semester ini.
+                    <span class="text-xs font-bold text-sky-900 block">
+                        Deteksi Periode Otomatis Berdasarkan Tanggal
+                    </span>
+                    <p class="text-[11px] text-sky-700 mt-0.5">
+                        Sistem mendeteksi semester aktif secara otomatis saat tanggal kalender berada di dalam rentang Tanggal Mulai dan Tanggal Selesai di atas. Pengguna tidak perlu mengaktifkan semester secara manual.
                     </p>
                 </div>
             </div>

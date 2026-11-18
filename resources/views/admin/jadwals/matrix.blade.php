@@ -22,6 +22,15 @@
     }
     .matrix-table th:first-child, .matrix-table td:first-child {
         border-left: 1px solid #e2e8f0;
+        position: sticky;
+        left: 0;
+        z-index: 10;
+        background-color: #f8fafc;
+        box-shadow: 2px 0 4px -1px rgba(0, 0, 0, 0.05);
+    }
+    .matrix-table thead th:first-child {
+        z-index: 20;
+        background-color: #f1f5f9;
     }
     .matrix-table tr:first-child th {
         border-top: 1px solid #e2e8f0;
@@ -68,26 +77,34 @@
                 Tampilan jadwal perkuliahan bergaya spreadsheet matriks per modul, kelompok, dan sesi waktu kurikulum kedokteran.
             </p>
         </div>
-        <div class="flex items-center gap-2.5 flex-wrap">
+        <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0 no-scrollbar touch-scroll no-print">
             <!-- 3 Mode Tampilan: Kalender, Matriks (Aktif), Tabel -->
             <a href="{{ route('admin.jadwals.index') }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition"
+               class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition shrink-0"
                title="Beralih ke Tampilan Kalender">
                 <i class="bi bi-calendar3 text-sm text-brand-600"></i>
                 <span>Tampilan Kalender</span>
             </a>
             <a href="{{ route('admin.jadwals.matrix') }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-brand-600 text-white border border-brand-700 rounded-xl text-xs font-bold shadow-xs transition"
+               class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 bg-brand-600 text-white border border-brand-700 rounded-xl text-xs font-bold shadow-xs transition shrink-0"
                title="Mode Tampilan Matriks (Aktif)">
                 <i class="bi bi-grid-3x3 text-sm"></i>
                 <span>Tampilan Matriks</span>
             </a>
             <a href="{{ route('admin.jadwals.table') }}" 
-               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition"
+               class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition shrink-0"
                title="Beralih ke Tampilan Tabel">
                 <i class="bi bi-table text-sm text-slate-500"></i>
                 <span>Tampilan Tabel</span>
             </a>
+
+            <!-- Tombol Tampilkan Kembali Panel Kanan (Hanya muncul saat panel disembunyikan) -->
+            <button type="button" x-show="!showRightPanel" x-cloak @click="toggleRightPanel()" 
+                    class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-bold shadow-xs transition border bg-brand-50 hover:bg-brand-100 border-brand-300 text-brand-700 ring-1 ring-brand-300 shrink-0"
+                    title="Tampilkan kembali panel samping kanan">
+                <i class="bi bi-layout-sidebar-inset-reverse text-brand-600"></i>
+                <span>Tampilkan Panel</span>
+            </button>
         </div>
     </div>
 
@@ -97,7 +114,8 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         
         <!-- KOLOM KIRI: MATRIKS SPREADSHEET & NAVIGASI -->
-        <div class="lg:col-span-8 xl:col-span-8 2xl:col-span-9 space-y-5 min-w-0">
+        <div :class="showRightPanel ? 'lg:col-span-8 xl:col-span-8 2xl:col-span-9' : 'lg:col-span-12 xl:col-span-12 2xl:col-span-12'" 
+             class="space-y-5 min-w-0 transition-all duration-300">
             
             <!-- Navigasi 6 Minggu Termin Berjalan -->
             <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3.5 no-print">
@@ -120,10 +138,10 @@
                     </div>
 
                     <!-- Tab Minggu (Minggu 1 s/d Minggu 6) -->
-                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 no-scrollbar touch-scroll">
                         @foreach($daftarMinggu as $m)
-                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except('tanggal'), ['minggu' => $m['nomor']])) }}" 
-                               class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition flex flex-col items-center leading-tight {{ $mingguNomor == $m['nomor'] ? 'bg-brand-600 text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">
+                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except(['tanggal', 'termin_id']), ['termin_id' => $currentTermin ? $currentTermin->id : '', 'semester' => $semesterFilter, 'minggu' => $m['nomor']])) }}" 
+                               class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition flex flex-col items-center leading-tight shrink-0 {{ $mingguNomor == $m['nomor'] ? 'bg-brand-600 text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">
                                 <span>{{ $m['label'] }}</span>
                                 <span class="text-[9px] font-normal {{ $mingguNomor == $m['nomor'] ? 'text-brand-100' : 'text-slate-400' }}">
                                     {{ \Carbon\Carbon::parse($m['tanggal_mulai'])->translatedFormat('d M') }} - {{ \Carbon\Carbon::parse($m['tanggal_selesai'])->translatedFormat('d M') }}
@@ -135,11 +153,11 @@
 
                 <!-- Toolbar Pemilihan Hari (Senin - Sabtu) & Opsi Tampilan -->
                 <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 flex-wrap sm:flex-nowrap">
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1.5 sm:pb-0 no-scrollbar touch-scroll flex-nowrap w-full sm:w-auto">
                         <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 shrink-0">HARI:</span>
                         @foreach($days as $d)
-                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except('tanggal'), ['hari' => $d['slug']])) }}" 
-                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition relative {{ $selectedDay['slug'] === $d['slug'] ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
+                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except(['tanggal', 'termin_id']), ['termin_id' => $currentTermin ? $currentTermin->id : '', 'semester' => $semesterFilter, 'hari' => $d['slug']])) }}" 
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition relative shrink-0 {{ $selectedDay['slug'] === $d['slug'] ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
                                 <span>{{ $d['nama'] }}</span>
                                 <span class="text-[10px] opacity-75 font-normal">({{ $d['short_date'] }})</span>
                                 @if(!empty($d['is_today']))
@@ -157,10 +175,13 @@
                         </a>
                     </div>
 
-                    <!-- Opsi Toggle Pisah Kelompok A.1/A.2 -->
+                    <!-- Opsi Toggle Pisah Kelompok A.1/A.2 & Toggle Lebar Matriks -->
                     <div class="flex items-center gap-3 shrink-0">
                         <form method="GET" action="{{ route('admin.jadwals.matrix') }}" class="flex items-center gap-2">
                             <input type="hidden" name="semester" value="{{ $semesterFilter }}">
+                            @if($currentTermin)
+                                <input type="hidden" name="termin_id" value="{{ $currentTermin->id }}">
+                            @endif
                             <input type="hidden" name="minggu" value="{{ $mingguNomor }}">
                             <input type="hidden" name="hari" value="{{ $selectedDay['slug'] }}">
                             <input type="hidden" name="split_kelompok" value="0">
@@ -171,6 +192,14 @@
                                 <span>Pisah Kolom (A.1 / A.2)</span>
                             </label>
                         </form>
+
+                        <button type="button" @click="toggleRightPanel()"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs"
+                                :class="!showRightPanel ? 'bg-brand-50 border-brand-300 text-brand-700 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'"
+                                :title="showRightPanel ? 'Sembunyikan panel samping kanan agar matriks lebih luas' : 'Tampilkan panel samping kanan'">
+                            <i class="bi" :class="showRightPanel ? 'bi-arrows-angle-expand text-slate-500' : 'bi-arrows-angle-contract text-brand-600'"></i>
+                            <span x-text="showRightPanel ? 'Lebarkan' : 'Persempit'"></span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -185,7 +214,7 @@
                     @endphp
                     <div>
                         @if($prevIndex !== null)
-                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except('tanggal'), ['hari' => $days[$prevIndex]['slug']])) }}" 
+                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except(['tanggal', 'termin_id']), ['termin_id' => $currentTermin ? $currentTermin->id : '', 'semester' => $semesterFilter, 'hari' => $days[$prevIndex]['slug']])) }}" 
                                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-2xs no-print">
                                 <i class="bi bi-chevron-left"></i>
                                 <span>{{ $days[$prevIndex]['nama'] }}</span>
@@ -210,7 +239,7 @@
 
                     <div>
                         @if($nextIndex !== null)
-                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except('tanggal'), ['hari' => $days[$nextIndex]['slug']])) }}" 
+                            <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except(['tanggal', 'termin_id']), ['termin_id' => $currentTermin ? $currentTermin->id : '', 'semester' => $semesterFilter, 'hari' => $days[$nextIndex]['slug']])) }}" 
                                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-2xs no-print">
                                 <span>{{ $days[$nextIndex]['nama'] }}</span>
                                 <i class="bi bi-chevron-right"></i>
@@ -324,16 +353,9 @@
                                                     <!-- Inisial Dosen Pengampu -->
                                                     <div class="pt-1.5 border-t border-slate-300/60 mt-auto">
                                                         <div class="flex items-center gap-1 flex-wrap">
-                                                            @if($j->dosen && $j->dosen->kode)
+                                                            @foreach($j->dosen_pengampu_list as $dp)
                                                                 <span class="inline-flex items-center justify-center font-extrabold text-[10px] sm:text-[11px] bg-white border border-slate-300 text-slate-900 px-1.5 py-0.5 rounded shadow-2xs"
-                                                                      title="{{ $j->dosen->nama }} (Dosen Utama)">
-                                                                    {{ $j->dosen->kode }}
-                                                                </span>
-                                                            @endif
-
-                                                            @foreach($dosenPendampingList as $dp)
-                                                                <span class="inline-flex items-center justify-center font-bold text-[10px] sm:text-[11px] bg-white/90 border border-slate-300 text-slate-800 px-1.5 py-0.5 rounded shadow-2xs"
-                                                                      title="{{ $dp['nama'] ?: $dp['kode'] }} (Dosen Pendamping)">
+                                                                      title="{{ $dp['nama'] ?: $dp['kode'] }} (Dosen Pengampu)">
                                                                     {{ $dp['kode'] }}
                                                                 </span>
                                                             @endforeach
@@ -424,14 +446,30 @@
         <!-- ============================================================== -->
         <!-- KOLOM KANAN: PANEL INFORMASI & DETAIL KEGIATAN                 -->
         <!-- ============================================================== -->
-        <div id="panel-informasi-detail" class="lg:col-span-4 xl:col-span-4 2xl:col-span-3 lg:sticky lg:top-20 space-y-4 no-print">
+        <div x-show="showRightPanel" x-cloak
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 translate-x-4"
+             x-transition:enter-end="opacity-100 translate-x-0"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 translate-x-0"
+             x-transition:leave-end="opacity-0 translate-x-4"
+             id="panel-informasi-detail" 
+             class="lg:col-span-4 xl:col-span-4 2xl:col-span-3 lg:sticky lg:top-20 space-y-4 no-print transition-all duration-300">
             
-            <!-- Tombol Tambah Jadwal Kuliah -->
-            <a href="{{ route('admin.jadwals.create', ['tanggal' => $selectedDate, 'semester' => $semesterFilter]) }}" 
-               class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white rounded-xl text-xs font-bold shadow-xs transition">
-                <i class="bi bi-calendar-plus text-sm"></i>
-                <span>Tambah Jadwal Kuliah</span>
-            </a>
+            <!-- Tombol Tambah Jadwal Kuliah & Toggle Sembunyikan -->
+            <div class="flex items-center gap-2">
+                <a href="{{ route('admin.jadwals.create', ['tanggal' => $selectedDate, 'semester' => $semesterFilter]) }}" 
+                   class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white rounded-xl text-xs font-bold shadow-xs transition">
+                    <i class="bi bi-calendar-plus text-sm"></i>
+                    <span>Tambah Jadwal Kuliah</span>
+                </a>
+                <button type="button" @click="toggleRightPanel()" 
+                        class="px-2.5 py-2.5 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 border border-slate-200/80 rounded-xl text-xs font-semibold shadow-xs transition flex items-center gap-1 shrink-0"
+                        title="Sembunyikan panel samping kanan">
+                    <span class="hidden sm:inline">Sembunyikan</span>
+                    <i class="bi bi-chevron-right text-xs"></i>
+                </button>
+            </div>
             
             <!-- KEADAAN 1: SAAT ADA JADWAL YANG DIKLIK -->
             <div x-cloak x-show="hasSelectedEvent" 
@@ -490,28 +528,53 @@
                         </div>
                     </div>
 
-                    <!-- Dosen Utama -->
-                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Dosen Pengampu Utama:</span>
-                        <div class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200">
-                            <span class="font-extrabold text-xs px-2 py-0.5 rounded bg-brand-100 text-brand-800 border border-brand-200"
-                                  x-text="activeEventDosen ? activeEventDosen.kode : '-'"></span>
-                            <span class="font-bold text-slate-800 text-xs" x-text="activeEventDosen ? activeEventDosen.nama : 'Belum ditentukan'"></span>
+                    <!-- PJ Modul (Penanggung Jawab Modul) -->
+                    <div x-show="activeEventPjModul && activeEventPjModul.length > 0" 
+                         class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">PJ Modul:</span>
+                            <span class="text-[9px] font-semibold text-indigo-600 bg-white px-2 py-0.5 rounded border border-indigo-200">Penanggung Jawab</span>
                         </div>
-                    </div>
-
-                    <!-- Dosen Pendamping -->
-                    <div x-show="activeEventDosenPendamping && activeEventDosenPendamping.length > 0" 
-                         class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Dosen Pendamping / Tutor:</span>
                         <div class="flex flex-wrap gap-1.5">
-                            <template x-for="dp in activeEventDosenPendamping" :key="dp.kode">
-                                <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                                    <span class="font-bold text-brand-700" x-text="'[' + dp.kode + ']'"></span>
-                                    <span x-text="dp.nama || dp.kode"></span>
+                            <template x-for="pj in activeEventPjModul" :key="pj.kode">
+                                <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-slate-800 shadow-2xs">
+                                    <span class="font-mono font-bold text-indigo-800 bg-indigo-100 px-1 py-0.2 rounded" x-text="'[' + pj.kode + ']'"></span>
+                                    <span x-text="pj.nama || pj.kode"></span>
                                 </span>
                             </template>
                         </div>
+                    </div>
+
+                    <!-- Dosen Pengampu (Semua Pengampu Sejajar) -->
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                        <div class="flex items-center justify-between mb-0.5">
+                            <div class="flex items-center gap-1.5">
+                                <div class="w-5 h-5 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 text-xs">
+                                    <i class="bi bi-person-badge-fill text-[11px]"></i>
+                                </div>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Dosen Pengampu:</span>
+                            </div>
+                            <span class="text-[9px] font-medium text-slate-400" 
+                                  x-text="activeEventDosenPengampu.length > 0 ? (activeEventDosenPengampu.length + ' Dosen') : ''"></span>
+                        </div>
+
+                        <template x-if="activeEventDosenPengampu.length > 0">
+                            <div class="space-y-1.5">
+                                <template x-for="d in activeEventDosenPengampu" :key="d.kode || d.id">
+                                    <div class="flex items-center gap-2 p-2 rounded-lg bg-white border border-slate-200 shadow-2xs">
+                                        <span class="font-extrabold text-xs px-2 py-0.5 rounded bg-brand-100 text-brand-800 border border-brand-200 font-mono"
+                                              x-text="'[' + d.kode + ']'"></span>
+                                        <span class="font-bold text-slate-800 text-xs truncate" x-text="d.nama || d.kode"></span>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
+                        <template x-if="activeEventDosenPengampu.length === 0">
+                            <div class="p-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-400 italic">
+                                Belum ditentukan
+                            </div>
+                        </template>
                     </div>
 
                     <!-- Catatan / Silabus -->
@@ -637,18 +700,51 @@
 <script>
     function matrixApp() {
         return {
+            showRightPanel: localStorage.getItem('termin_matrix_right_panel') !== 'false',
             hasSelectedEvent: false,
             activeEvent: {},
             activeEventModul: {},
             activeEventDosen: {},
             activeEventDosenPendamping: [],
+            activeEventDosenPengampu: [],
+            activeEventPjModul: [],
+
+            toggleRightPanel() {
+                this.showRightPanel = !this.showRightPanel;
+                try {
+                    localStorage.setItem('termin_matrix_right_panel', this.showRightPanel ? 'true' : 'false');
+                } catch (e) {}
+            },
 
             selectEvent(jadwal, modul, dosen, dosenPendamping) {
                 this.activeEvent = jadwal || {};
                 this.activeEventModul = modul || {};
                 this.activeEventDosen = dosen || {};
                 this.activeEventDosenPendamping = dosenPendamping || [];
+
+                // Susun seluruh Dosen Pengampu dalam 1 daftar sejajar (tanpa pemisahan utama vs pendamping)
+                let allPengampu = [];
+                if (jadwal && Array.isArray(jadwal.dosen_pengampu_list) && jadwal.dosen_pengampu_list.length > 0) {
+                    allPengampu = jadwal.dosen_pengampu_list;
+                } else {
+                    if (dosen && (dosen.kode || dosen.nama)) {
+                        allPengampu.push(dosen);
+                    }
+                    if (Array.isArray(dosenPendamping)) {
+                        dosenPendamping.forEach(dp => {
+                            if (!dosen || dp.kode !== dosen.kode) {
+                                allPengampu.push(dp);
+                            }
+                        });
+                    }
+                }
+                this.activeEventDosenPengampu = allPengampu;
+
+                this.activeEventPjModul = (jadwal && jadwal.pj_modul_list && jadwal.pj_modul_list.length > 0) 
+                    ? jadwal.pj_modul_list 
+                    : ((modul && modul.pj_modul_list) ? modul.pj_modul_list : []);
                 this.hasSelectedEvent = true;
+                this.showRightPanel = true; // Otomatis tampilkan panel agar rincian terlihat
 
                 if (window.innerWidth < 1024) {
                     const panel = document.getElementById('panel-informasi-detail');

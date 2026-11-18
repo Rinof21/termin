@@ -14,7 +14,23 @@
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Data Dosen Prodi S1 Kedokteran</h1>
             <p class="text-sm text-slate-500 mt-0.5">Daftar dokter pendidik klinis & dosen pengampu perkuliahan termin</p>
         </div>
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <!-- Tombol Ekspor Excel -->
+            <a href="{{ route('admin.dosens.export-xlsx') }}" 
+               class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold shadow-xs transition"
+               title="Unduh data seluruh dosen ke format Excel (.xlsx)">
+                <i class="bi bi-file-earmark-excel-fill text-emerald-600 text-sm"></i>
+                <span>Ekspor Excel</span>
+            </a>
+
+            <!-- Tombol Impor Excel -->
+            <button type="button" @click="showImportModal = true" 
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-xs transition"
+                    title="Impor data dosen dari file Excel (.xlsx)">
+                <i class="bi bi-file-earmark-arrow-up text-brand-600 text-sm"></i>
+                <span>Impor Excel</span>
+            </button>
+
             <!-- Tombol Toggle Mode Pilih / Select -->
             <button type="button" @click="toggleSelectMode()" 
                     :class="isSelectMode ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'"
@@ -141,7 +157,7 @@
                                 </div>
                                 @if($dosen->modul_koordinator_count > 0)
                                     <span class="inline-block mt-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.2 rounded-full">
-                                        Koordinator {{ $dosen->modul_koordinator_count }} Modul
+                                        PJ {{ $dosen->modul_koordinator_count }} Modul
                                     </span>
                                 @endif
                             </td>
@@ -206,11 +222,96 @@
             </div>
         @endif
     </div>
+    <!-- Modal Impor Data Dosen via Excel (.xlsx) -->
+    <div x-cloak x-show="showImportModal" 
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+         @keydown.escape.window="showImportModal = false">
+        
+        <div @click.outside="showImportModal = false"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 sm:p-7 space-y-5">
+            
+            <!-- Header Modal -->
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl shrink-0 shadow-2xs">
+                        <i class="bi bi-file-earmark-excel-fill"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 leading-snug">Impor Data Dosen Excel</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Unggah data dosen prodi S1 Kedokteran dari file (.xlsx)</p>
+                    </div>
+                </div>
+                <button type="button" @click="showImportModal = false" 
+                        class="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition">
+                    <i class="bi bi-x-lg text-sm"></i>
+                </button>
+            </div>
+
+            <!-- Petunjuk & Unduh Template -->
+            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                        <i class="bi bi-info-circle-fill text-emerald-600"></i>
+                        Format File Excel
+                    </span>
+                    <a href="{{ route('admin.dosens.template-xlsx') }}" 
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold shadow-2xs transition">
+                        <i class="bi bi-download"></i>
+                        <span>Unduh Template XLSX</span>
+                    </a>
+                </div>
+                <p class="text-[11px] text-emerald-800 leading-relaxed">
+                    Kolom yang didukung: <strong>Kode (Inisial)</strong>, <strong>Nama (beserta Gelar)</strong>, <strong>NIP</strong>, <strong>Email</strong>, dan <strong>No_HP</strong>. Dosen dengan inisial yang sudah ada akan otomatis diperbarui datanya.
+                </p>
+            </div>
+
+            <!-- Form Upload File -->
+            <form action="{{ route('admin.dosens.import-xlsx') }}" method="POST" enctype="multipart/form-data" 
+                  @submit="isImporting = true" class="space-y-4">
+                @csrf
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                        Pilih Berkas Excel (.xlsx / .xls / .csv)
+                    </label>
+                    <input type="file" name="file" required accept=".xlsx,.xls,.csv"
+                           class="w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 file:cursor-pointer cursor-pointer border border-slate-200 rounded-2xl p-2 bg-slate-50">
+                    <span class="text-[10px] text-slate-400 mt-1 block">Ukuran file maksimal: 10 MB.</span>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                    <button type="button" @click="showImportModal = false" :disabled="isImporting"
+                            class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 transition">
+                        Batal
+                    </button>
+                    <button type="submit" :disabled="isImporting"
+                            class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-2 disabled:opacity-50">
+                        <span x-show="!isImporting" class="flex items-center gap-1.5">
+                            <i class="bi bi-cloud-arrow-up-fill"></i>
+                            <span>Mulai Impor Data</span>
+                        </span>
+                        <span x-show="isImporting" class="flex items-center gap-1.5">
+                            <i class="bi bi-arrow-repeat animate-spin"></i>
+                            <span>Sedang Mengimpor...</span>
+                        </span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <script>
     function dosenTableApp(pageIds) {
         return {
+            showImportModal: false,
+            isImporting: false,
             isSelectMode: false,
             allPageIds: pageIds,
             selectedIds: [],

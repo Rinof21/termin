@@ -13,7 +13,8 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'SINAPS'),
+    'tagline' => env('APP_TAGLINE', 'Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi'),
 
     /*
     |--------------------------------------------------------------------------

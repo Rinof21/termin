@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Dosen;
+use App\Models\MasterModul;
 use App\Models\MataKuliah;
 use App\Models\Modul;
 use App\Models\Termin;
@@ -19,14 +20,23 @@ class ModulSeeder extends Seeder
         $terminGanjil4 = Termin::where('tipe_semester', 'Ganjil')->where('nomor', 4)->first();
         $terminGenap4 = Termin::where('tipe_semester', 'Genap')->where('nomor', 4)->first();
 
-        // 1. Modul Semester Ganjil (Tahun Semester 2026.1)
+        // Pustaka Master Modul Kurikulum (Independen)
+        $masterBM1 = MasterModul::firstOrCreate(['kode' => 'BM1'], ['nama' => 'Ilmu Biomedis', 'warna' => '#06b6d4', 'keterangan' => 'Mencakup Histologi, Patobiologi, dan Parasitologi']);
+        $masterETN = MasterModul::firstOrCreate(['kode' => 'ETN'], ['nama' => 'Etnomedik', 'warna' => '#ec4899', 'keterangan' => 'Pengobatan tradisional, tanaman obat kalbar, dan komunitas']);
+        $masterSRF = MasterModul::firstOrCreate(['kode' => 'SRF'], ['nama' => 'Saraf Jiwa', 'warna' => '#f97316', 'keterangan' => 'Sistem saraf dan kesehatan jiwa']);
+        $masterFCP = MasterModul::firstOrCreate(['kode' => 'FCP'], ['nama' => 'Fundamental Clinical Practice (FCP)', 'warna' => '#84cc16', 'keterangan' => 'Keterampilan klinis dasar dan etika profesi kedokteran']);
+        $masterRSP = MasterModul::firstOrCreate(['kode' => 'RSP'], ['nama' => 'Sistem Respirasi', 'warna' => '#0ea5e9', 'keterangan' => 'Sistem pernapasan dan paru']);
+        $masterKRD = MasterModul::firstOrCreate(['kode' => 'KRD'], ['nama' => 'Sistem Kardiovaskular', 'warna' => '#ef4444', 'keterangan' => 'Sistem jantung dan pembuluh darah']);
+
+        // 1. Modul Semester Ganjil
         $modulBiomedis = Modul::updateOrCreate(
             ['kode' => 'BM1'],
             [
                 'nama' => 'Ilmu Biomedis',
                 'tipe_semester' => 'Ganjil',
-                'tahun_semester' => '2026.1',
-                'semester' => 'Semester Ganjil 2026/2027',
+                'tahun_ajaran' => '2026/2027',
+                'tahun_semester' => null,
+                'semester' => 'Semester Ganjil',
                 'termin' => 'Termin 4',
                 'termin_id' => $terminGanjil4?->id,
                 'warna' => '#06b6d4', // Cyan / Turquoise
@@ -40,8 +50,9 @@ class ModulSeeder extends Seeder
             [
                 'nama' => 'Etnomedik',
                 'tipe_semester' => 'Ganjil',
-                'tahun_semester' => '2026.1',
-                'semester' => 'Semester Ganjil 2026/2027',
+                'tahun_ajaran' => '2026/2027',
+                'tahun_semester' => null,
+                'semester' => 'Semester Ganjil',
                 'termin' => 'Termin 4',
                 'termin_id' => $terminGanjil4?->id,
                 'warna' => '#ec4899', // Pink
@@ -55,8 +66,9 @@ class ModulSeeder extends Seeder
             [
                 'nama' => 'Saraf Jiwa',
                 'tipe_semester' => 'Ganjil',
-                'tahun_semester' => '2026.1',
-                'semester' => 'Semester Ganjil 2026/2027',
+                'tahun_ajaran' => '2026/2027',
+                'tahun_semester' => null,
+                'semester' => 'Semester Ganjil',
                 'termin' => 'Termin 4',
                 'termin_id' => $terminGanjil4?->id,
                 'warna' => '#f97316', // Orange
@@ -70,8 +82,9 @@ class ModulSeeder extends Seeder
             [
                 'nama' => 'Fundamental Clinical Practice (FCP)',
                 'tipe_semester' => 'Ganjil',
-                'tahun_semester' => '2026.1',
-                'semester' => 'Semester Ganjil 2026/2027',
+                'tahun_ajaran' => '2026/2027',
+                'tahun_semester' => null,
+                'semester' => 'Semester Ganjil',
                 'termin' => 'Termin 4',
                 'termin_id' => $terminGanjil4?->id,
                 'warna' => '#84cc16', // Lime Green
@@ -80,14 +93,15 @@ class ModulSeeder extends Seeder
             ]
         );
 
-        // 2. Modul Semester Genap (Tahun Semester 2026.2)
+        // 2. Modul Semester Genap
         $modulRespirasi = Modul::updateOrCreate(
             ['kode' => 'RSP'],
             [
                 'nama' => 'Sistem Respirasi',
                 'tipe_semester' => 'Genap',
-                'tahun_semester' => '2026.2',
-                'semester' => 'Semester Genap 2026/2027',
+                'tahun_ajaran' => '2026/2027',
+                'tahun_semester' => null,
+                'semester' => 'Semester Genap',
                 'termin' => 'Termin 4',
                 'termin_id' => $terminGenap4?->id,
                 'warna' => '#3b82f6', // Blue
@@ -101,8 +115,9 @@ class ModulSeeder extends Seeder
             [
                 'nama' => 'Sistem Kardiovaskular',
                 'tipe_semester' => 'Genap',
-                'tahun_semester' => '2026.2',
-                'semester' => 'Semester Genap 2026/2027',
+                'tahun_ajaran' => '2026/2027',
+                'tahun_semester' => null,
+                'semester' => 'Semester Genap',
                 'termin' => 'Termin 4',
                 'termin_id' => $terminGenap4?->id,
                 'warna' => '#ef4444', // Red

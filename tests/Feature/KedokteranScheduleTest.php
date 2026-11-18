@@ -125,19 +125,46 @@ class KedokteranScheduleTest extends TestCase
         $response = $this->actingAs($admin)->get('/admin/moduls');
         $response->assertStatus(200);
 
-        // Store
+        // Store with flexible multi-termin string (e.g. 'Termin 2 - 3')
         $response = $this->actingAs($admin)->post('/admin/moduls', [
             'kode' => 'KARDIO',
             'nama' => 'Sistem Kardiovaskular',
             'tipe_semester' => 'Ganjil',
-            'termin' => 'Termin 4',
+            'termin' => 'Termin 2 - 3',
+            'tahun_ajaran' => '2026/2027',
             'semester' => 'Semester Ganjil 2026/2027',
             'warna' => '#ef4444',
         ]);
         $response->assertRedirect('/admin/moduls');
-        $this->assertDatabaseHas('moduls', ['kode' => 'KARDIO', 'tipe_semester' => 'Ganjil']);
+        $this->assertDatabaseHas('moduls', [
+            'kode' => 'KARDIO',
+            'tipe_semester' => 'Ganjil',
+            'termin' => 'Termin 2 - 3',
+        ]);
 
         $modul = Modul::where('kode', 'KARDIO')->first();
+        $this->assertNotNull($modul);
+        // termin_id should be mapped to starting termin number (Termin 2)
+        if ($modul->termin_id) {
+            $this->assertStringContainsString('Termin 2', $modul->terminModel->nama ?? '');
+        }
+
+        // Update to multi-termin
+        $responseUpdate = $this->actingAs($admin)->put("/admin/moduls/{$modul->id}", [
+            'kode' => 'KARDIO',
+            'nama' => 'Sistem Kardiovaskular Lanjutan',
+            'tipe_semester' => 'Ganjil',
+            'termin' => 'Termin 1 - 4 (Sepanjang Semester)',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil 2026/2027',
+            'warna' => '#ef4444',
+        ]);
+        $responseUpdate->assertRedirect('/admin/moduls');
+        $this->assertDatabaseHas('moduls', [
+            'id' => $modul->id,
+            'nama' => 'Sistem Kardiovaskular Lanjutan',
+            'termin' => 'Termin 1 - 4 (Sepanjang Semester)',
+        ]);
 
         // Destroy
         $response = $this->actingAs($admin)->delete("/admin/moduls/{$modul->id}");
@@ -539,6 +566,9 @@ class KedokteranScheduleTest extends TestCase
         $admin = User::where('email', 'admin@admin.com')->first();
         $modul = Modul::first();
         
+        // Bersihkan data tes jika ada sisa dari eksekusi sebelumnya
+        Jadwal::whereIn('nama_kuliah', ['Kuliah Sesi Pagi 1', 'Kuliah Bentrok Utama', 'Kuliah Bentrok Pendamping', 'Kuliah Sesi Berikutnya Aman'])->delete();
+
         $dosen1 = Dosen::firstOrCreate(['kode' => 'DS1'], ['nama' => 'dr. Dosen Satu, Sp.A']);
         $dosen2 = Dosen::firstOrCreate(['kode' => 'DS2'], ['nama' => 'dr. Dosen Dua, Sp.PD']);
 
@@ -602,11 +632,61 @@ class KedokteranScheduleTest extends TestCase
         $dosen2->delete();
     }
 
+    public function test_jadwal_ruangan_conflict_validation(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $modul = Modul::first();
+
+        // 1. Buat jadwal di Ruang Anatomi A: 08:20 - 10:00
+        $response = $this->actingAs($admin)->post('/admin/jadwals', [
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Praktikum Anatomi Sesi 1',
+            'tipe_kegiatan' => 'Praktikum',
+            'ruangan' => 'Laboratorium Anatomi A',
+            'tanggal' => '2026-11-26',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '10:00',
+        ]);
+        $response->assertRedirect('/admin/jadwals');
+        $this->assertDatabaseHas('jadwals', ['nama_kuliah' => 'Praktikum Anatomi Sesi 1']);
+
+        // 2. Coba buat jadwal di ruangan yang sama dengan jam bertubrukan (09:10 - 11:00)
+        $resConflict = $this->actingAs($admin)->post('/admin/jadwals', [
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Praktikum Fisiologi Bentrok Ruangan',
+            'tipe_kegiatan' => 'Praktikum',
+            'ruangan' => 'Laboratorium Anatomi A',
+            'tanggal' => '2026-11-26',
+            'jam_mulai' => '09:10',
+            'jam_selesai' => '11:00',
+        ]);
+        $resConflict->assertSessionHas('error');
+        $resConflict->assertSessionHasErrors(['ruangan']);
+        $this->assertDatabaseMissing('jadwals', ['nama_kuliah' => 'Praktikum Fisiologi Bentrok Ruangan']);
+
+        // 3. Endpoint API check-conflict mendeteksi bentrok ruangan
+        $resApi = $this->actingAs($admin)->getJson(route('admin.jadwals.check-conflict', [
+            'tanggal' => '2026-11-26',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '10:00',
+            'ruangan' => 'Laboratorium Anatomi A',
+        ]));
+        $resApi->assertStatus(200);
+        $resApi->assertJson([
+            'has_conflict' => true,
+        ]);
+        $this->assertStringContainsString('Ruangan', $resApi->json('message'));
+
+        // Bersihkan data tes
+        Jadwal::where('nama_kuliah', 'Praktikum Anatomi Sesi 1')->delete();
+    }
+
     public function test_modul_and_mata_kuliah_duplicate(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();
         
-        // 1. Buat modul sumber
+        // 1. Buat modul sumber (bersihkan terlebih dahulu jika ada sisa test sebelumnya)
+        Modul::whereIn('kode', ['ORGDUP', 'ORGDUP_COPY'])->delete();
         $modul = Modul::create([
             'kode' => 'ORGDUP',
             'nama' => 'Modul Asli Uji Duplikasi',
@@ -659,6 +739,39 @@ class KedokteranScheduleTest extends TestCase
         $modul->delete();
     }
 
+    public function test_copy_moduls_from_another_academic_year(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        
+        // Bersihkan modul uji coba jika ada
+        Modul::where('tahun_ajaran', '2025')->delete();
+
+        // 1. Kirim request salin modul dari 2026/2027 ke 2025
+        $response = $this->actingAs($admin)->post('/admin/moduls/copy-from-year', [
+            'source_tahun_ajaran' => '2026/2027',
+            'target_tahun_ajaran' => '2025',
+            'include_mata_kuliah' => '1',
+        ]);
+
+        $response->assertRedirect('/admin/moduls?tahun_ajaran=2025');
+        $response->assertSessionHas('success');
+
+        // Pastikan modul berhasil dibuat di TA 2025
+        $count2025 = Modul::where('tahun_ajaran', '2025')->count();
+        $this->assertGreaterThan(0, $count2025);
+
+        // Pastikan kode BM1 ada di tahun 2025
+        $modulBiomedis2025 = Modul::where('kode', 'BM1')->where('tahun_ajaran', '2025')->first();
+        $this->assertNotNull($modulBiomedis2025);
+        $this->assertGreaterThan(0, $modulBiomedis2025->mataKuliahs()->count());
+
+        // Bersihkan data
+        foreach (Modul::where('tahun_ajaran', '2025')->get() as $m2025) {
+            $m2025->mataKuliahs()->delete();
+            $m2025->delete();
+        }
+    }
+
     public function test_matrix_page_renders_correctly(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();
@@ -687,8 +800,9 @@ class KedokteranScheduleTest extends TestCase
         $responseGenap->assertStatus(200);
         $this->assertTrue($responseGenap->viewData('splitKelompok'));
 
-        // Dan jika user menonaktifkan centang (split_kelompok=0), kolom murni 1 modul = 1 kolom
-        $modulsCount = Modul::where('tipe_semester', 'Genap')->count();
+        // Dan jika user menonaktifkan centang (split_kelompok=0), kolom murni 1 modul = 1 kolom (hanya tahun ajaran tanggal aktif)
+        $activeTahun = Setting::getActiveTahunAjaran();
+        $modulsCount = Modul::where('tipe_semester', 'Genap')->where('tahun_ajaran', $activeTahun)->count();
         $responseNoSplit = $this->actingAs($admin)->get('/admin/jadwals/matrix?semester=Genap&split_kelompok=0');
         $responseNoSplit->assertStatus(200);
         $this->assertFalse($responseNoSplit->viewData('splitKelompok'));
@@ -707,7 +821,7 @@ class KedokteranScheduleTest extends TestCase
         // 1. Dashboard publik tanpa autentikasi (guest) default ke tampilan kalender
         $response = $this->get('/');
         $response->assertStatus(200);
-        $response->assertSee('TERMIN');
+        $response->assertSee('SINAPS');
         $response->assertSee('S1 KEDOKTERAN');
         $response->assertSee('publicCalendar');
         $this->assertEquals('calendar', $response->viewData('currentView'));
@@ -755,5 +869,379 @@ class KedokteranScheduleTest extends TestCase
             $this->assertEquals('KP. Wawancara Psikiatri', $eventsDosen[0]['extendedProps']['nama_kuliah']);
         }
     }
+
+    public function test_pj_modul_multiple_and_separation_from_pengampu(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        Jadwal::withTrashed()->where('nama_kuliah', 'Kuliah Etika Kedokteran PJ')->forceDelete();
+        Modul::where('kode', 'PJ-TEST')->delete();
+
+        $dosens = Dosen::take(3)->get();
+        $this->assertGreaterThanOrEqual(2, $dosens->count());
+        $pj1 = $dosens[0];
+        $pj2 = $dosens[1];
+        $pengampu = $dosens->count() > 2 ? $dosens[2] : $dosens[0];
+
+        // 1. Simpan Modul dengan multiple PJ Modul (lebih dari 1 orang)
+        $response = $this->actingAs($admin)->post('/admin/moduls', [
+            'kode' => 'PJ-TEST',
+            'nama' => 'Modul Uji Coba PJ Modul',
+            'tipe_semester' => 'Genap',
+            'semester' => 'Semester 4',
+            'tahun_semester' => '2026.2',
+            'warna' => '#6366f1',
+            'pj_modul' => [$pj1->kode, $pj2->kode],
+        ]);
+        $response->assertRedirect('/admin/moduls');
+
+        $modul = Modul::where('kode', 'PJ-TEST')->first();
+        $this->assertNotNull($modul);
+        $this->assertCount(2, $modul->pj_modul_list);
+        $this->assertTrue(str_contains($modul->pj_modul, $pj1->kode));
+        $this->assertTrue(str_contains($modul->pj_modul, $pj2->kode));
+
+        // 2. Simpan Jadwal dengan Modul tersebut
+        // PJ Modul adalah koordinator (tidak otomatis mengajar), pengampu adalah $pengampu
+        $responseJadwal = $this->actingAs($admin)->post('/admin/jadwals', [
+            'modul_id' => $modul->id,
+            'pj_modul' => $modul->pj_modul,
+            'nama_kuliah' => 'Kuliah Etika Kedokteran PJ',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-11-23',
+            'jam_mulai' => '08:00',
+            'jam_selesai' => '09:40',
+            'ruangan' => 'R. 201',
+            'dosen_id' => $pengampu->id,
+        ]);
+        $responseJadwal->assertRedirect('/admin/jadwals');
+
+        $jadwal = Jadwal::where('nama_kuliah', 'Kuliah Etika Kedokteran PJ')->first();
+        $this->assertNotNull($jadwal);
+        $this->assertCount(2, $jadwal->pj_modul_list);
+
+        // 3. Pastikan API events admin memuat pj_modul, pj_modul_list, dan dosen_pengampu_list
+        $resEvents = $this->actingAs($admin)->getJson('/admin/jadwals/events?modul_id=' . $modul->id);
+        $resEvents->assertStatus(200);
+        $events = $resEvents->json();
+        $this->assertNotEmpty($events);
+        $this->assertArrayHasKey('pj_modul', $events[0]['extendedProps']);
+        $this->assertArrayHasKey('pj_modul_list', $events[0]['extendedProps']);
+        $this->assertArrayHasKey('dosen_pengampu_list', $events[0]['extendedProps']);
+        $this->assertCount(2, $events[0]['extendedProps']['pj_modul_list']);
+        $this->assertNotEmpty($events[0]['extendedProps']['dosen_pengampu_list']);
+
+        // 4. Bersihkan data
+        $jadwal->forceDelete();
+        $modul->delete();
+    }
+
+    public function test_global_tahun_ajaran_and_semester_switcher(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        // 1. Pastikan semester 2025.1 dan 2026.1 ada
+        $sem2025 = Semester::firstOrCreate(
+            ['kode' => '2025.1'],
+            [
+                'nama' => 'Semester Ganjil 2025/2026',
+                'tipe' => 'Ganjil',
+                'tahun_ajaran' => '2025/2026',
+                'is_aktif' => false,
+            ]
+        );
+
+        $sem2026 = Semester::firstOrCreate(
+            ['kode' => '2026.1'],
+            [
+                'nama' => 'Semester Ganjil 2026/2027',
+                'tipe' => 'Ganjil',
+                'tahun_ajaran' => '2026/2027',
+                'is_aktif' => false,
+            ]
+        );
+
+        // 2. Aktifkan semester 2025.1 secara global
+        $response = $this->actingAs($admin)->post(route('admin.semesters.activate', $sem2025));
+        $response->assertStatus(302);
+
+        $this->assertEquals('2025.1', Setting::getActiveTahunSemester());
+        $this->assertEquals('Ganjil', Setting::getActiveSemester());
+        $this->assertEquals('2025/2026', Setting::getActiveTahunAjaran());
+
+        // 3. Akses halaman admin/moduls tanpa query param tahun_ajaran
+        // Halaman harus otomatis merender modul T.A. 2025/2026
+        $resModuls = $this->actingAs($admin)->get(route('admin.moduls.index'));
+        $resModuls->assertStatus(200);
+        $resModuls->assertSee('T.A. 2025/2026');
+
+        // 4. Kembalikan ke semester 2026.1
+        $this->actingAs($admin)->post(route('admin.semesters.activate', $sem2026));
+        $this->assertEquals('2026.1', Setting::getActiveTahunSemester());
+        $this->assertEquals('2026/2027', Setting::getActiveTahunAjaran());
+    }
+
+    public function test_session_filter_does_not_affect_public_page_or_other_users(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        // 1. Pastikan sistem resmi berada di 2026.1 (Ganjil, 2026/2027)
+        $sem2026 = Semester::firstOrCreate(['kode' => '2026.1'], [
+            'nama' => 'Semester Ganjil 2026/2027',
+            'tipe' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'is_aktif' => true,
+        ]);
+        Semester::setActive($sem2026);
+        $officialTahun = Setting::getActiveTahunAjaran();
+        $this->assertEquals('2026/2027', $officialTahun);
+
+        // 2. Admin A memfilter sesinya ke 2025.2 (Genap 2025/2026) via context.switch
+        Semester::firstOrCreate(['kode' => '2025.2'], [
+            'nama' => 'Semester Genap 2025/2026',
+            'tipe' => 'Genap',
+            'tahun_ajaran' => '2025/2026',
+            'is_aktif' => false,
+        ]);
+
+        $resSwitch = $this->actingAs($admin)->post(route('admin.context.switch'), [
+            'tahun_semester' => '2025.2',
+        ]);
+        $resSwitch->assertStatus(302);
+        $resSwitch->assertSessionHas('admin_filter_tahun_semester', '2025.2');
+        $resSwitch->assertSessionHas('admin_filter_semester', 'Genap');
+        $resSwitch->assertSessionHas('admin_filter_tahun_ajaran', '2025/2026');
+
+        // 3. Database Setting TIDAK BERUBAH (tetap 2026.1 / 2026/2027)
+        $this->assertEquals('2026.1', Setting::getActiveTahunSemester());
+        $this->assertEquals('2026/2027', Setting::getActiveTahunAjaran());
+
+        // 4. Halaman publik (Guest / mahasiswa) sama sekali TIDAK terpengaruh
+        $resPublic = $this->get(route('home'));
+        $resPublic->assertStatus(200);
+        $resPublic->assertSee('2026/2027');
+
+        // 5. Admin yang sedang memfilter sesi melihat T.A. 2025/2026 di Data Modul
+        $resModul = $this->actingAs($admin)
+            ->withSession([
+                'admin_filter_tahun_semester' => '2025.2',
+                'admin_filter_semester' => 'Genap',
+                'admin_filter_tahun_ajaran' => '2025/2026',
+            ])
+            ->get(route('admin.moduls.index'));
+        $resModul->assertStatus(200);
+        $resModul->assertSee('T.A. 2025/2026');
+
+        // 5b. Admin yang sedang memfilter sesi melihat T.A. 2025/2026 dan termin 2025.2 di Data Termin
+        $resTermin = $this->actingAs($admin)
+            ->withSession([
+                'admin_filter_tahun_semester' => '2025.2',
+                'admin_filter_semester' => 'Genap',
+                'admin_filter_tahun_ajaran' => '2025/2026',
+            ])
+            ->get(route('admin.termins.index'));
+        $resTermin->assertStatus(200);
+        $resTermin->assertSee('T.A. 2025/2026');
+        $resTermin->assertSee('2025.2');
+        $resTermin->assertSee('Termin 4 Genap');
+        $resTermin->assertSee('Tahun 2025/2026');
+        $resTermin->assertDontSee('Tahun 2026/2027');
+
+        // 6. Reset filter sesi mengembalikan tampilan admin ke periode resmi
+        $resReset = $this->actingAs($admin)
+            ->withSession([
+                'admin_filter_tahun_semester' => '2025.2',
+                'admin_filter_semester' => 'Genap',
+                'admin_filter_tahun_ajaran' => '2025/2026',
+            ])
+            ->post(route('admin.context.reset'));
+        $resReset->assertStatus(302);
+        $resReset->assertSessionMissing('admin_filter_tahun_semester');
+    }
+
+    public function test_calendar_and_matrix_display_moduls_scoped_to_academic_year_by_date(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        // 1. Tanggal di November 2026 (jangkauan T.A. 2026/2027)
+        $date2026 = '2026-11-02';
+        $res2026 = $this->actingAs($admin)->getJson(route('admin.jadwals.modules-for-date', ['date' => $date2026]));
+        $res2026->assertStatus(200);
+        $res2026->assertJson([
+            'tahun_ajaran' => '2026/2027',
+            'tipe_semester' => 'Ganjil',
+        ]);
+        $moduls2026 = $res2026->json('moduls');
+        $this->assertNotEmpty($moduls2026);
+        foreach ($moduls2026 as $m) {
+            $this->assertEquals('2026/2027', $m['tahun_ajaran']);
+        }
+
+        // 2. Tanggal di 2025 (jangkauan T.A. 2025/2026)
+        $date2025 = '2025-05-10';
+        $res2025 = $this->actingAs($admin)->getJson(route('admin.jadwals.modules-for-date', ['date' => $date2025]));
+        $res2025->assertStatus(200);
+        $res2025->assertJson([
+            'tahun_ajaran' => '2025/2026',
+            'tipe_semester' => 'Ganjil',
+        ]);
+        $moduls2025 = $res2025->json('moduls');
+        $this->assertNotEmpty($moduls2025);
+        foreach ($moduls2025 as $m) {
+            $this->assertEquals('2025/2026', $m['tahun_ajaran']);
+        }
+
+        // 3. Kalender view: data modul yang di-pass ke view hanya milik T.A. 2026/2027
+        $resCalendar = $this->actingAs($admin)->get(route('admin.jadwals.index'));
+        $resCalendar->assertStatus(200);
+        $viewModuls = $resCalendar->viewData('moduls');
+        $this->assertNotEmpty($viewModuls);
+        foreach ($viewModuls as $vm) {
+            $this->assertEquals('2026/2027', $vm->tahun_ajaran);
+        }
+    }
+
+    public function test_termin_export_xlsx_and_print_layout(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $termin = Termin::first();
+
+        // 1. Uji export XLSX
+        $resXlsx = $this->actingAs($admin)->get(route('admin.termins.export-xlsx', $termin));
+        $resXlsx->assertStatus(200);
+        $resXlsx->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        // 2. Uji cetak dokumen resmi (KOP Surat Dekanat & Tanda Tangan)
+        $resPrint = $this->actingAs($admin)->get(route('admin.termins.print', $termin));
+        $resPrint->assertStatus(200);
+        $resPrint->assertSee('KEMENTERIAN PENDIDIKAN TINGGI, SAINS, DAN TEKNOLOGI');
+        $resPrint->assertSee('FAKULTAS KEDOKTERAN');
+        $resPrint->assertSee('REKAPITULASI LAPORAN BEBAN MENGAJAR DOSEN');
+        $resPrint->assertSee('Wakil Dekan I Bidang Akademik');
+        $resPrint->assertSee('Ketua Program Studi Sarjana Kedokteran');
+    }
+
+    public function test_jadwal_audit_trail_and_reschedule_tracking(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $modul = Modul::first();
+
+        // 1. Buat jadwal baru -> Harus otomatis membuat JadwalHistory 'dibuat'
+        Jadwal::where('nama_kuliah', 'Kuliah Uji Audit Trail')->delete();
+
+        $resCreate = $this->actingAs($admin)->post('/admin/jadwals', [
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Kuliah Uji Audit Trail',
+            'tipe_kegiatan' => 'Kuliah',
+            'ruangan' => 'Ruang Teori 1',
+            'tanggal' => '2026-11-28',
+            'jam_mulai' => '13:00',
+            'jam_selesai' => '13:50',
+        ]);
+        $resCreate->assertRedirect('/admin/jadwals');
+
+        $jadwal = Jadwal::where('nama_kuliah', 'Kuliah Uji Audit Trail')->first();
+        $this->assertNotNull($jadwal);
+
+        $this->assertDatabaseHas('jadwal_histories', [
+            'jadwal_id' => $jadwal->id,
+            'aksi' => 'dibuat',
+        ]);
+
+        // 2. Update jadwal dengan reschedule (geser jam dan ruangan)
+        $resUpdate = $this->actingAs($admin)->put("/admin/jadwals/{$jadwal->id}", [
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Kuliah Uji Audit Trail',
+            'tipe_kegiatan' => 'Kuliah',
+            'ruangan' => 'Auditorium Utama',
+            'tanggal' => '2026-11-28',
+            'jam_mulai' => '14:40',
+            'jam_selesai' => '15:30',
+            'alasan_perubahan' => 'Pindah ke sesi sore karena auditorium dipakai gladi bersih pagi.',
+        ]);
+        $resUpdate->assertRedirect('/admin/jadwals');
+
+        $this->assertDatabaseHas('jadwal_histories', [
+            'jadwal_id' => $jadwal->id,
+            'aksi' => 'dijadwal_ulang',
+            'keterangan' => 'Pindah ke sesi sore karena auditorium dipakai gladi bersih pagi.',
+        ]);
+
+        // 3. Pastikan halaman edit menampilkan riwayat perubahan
+        $resEdit = $this->actingAs($admin)->get("/admin/jadwals/{$jadwal->id}/edit");
+        $resEdit->assertStatus(200);
+        $resEdit->assertSee('Riwayat Perubahan');
+        $resEdit->assertSee('Audit Trail');
+        $resEdit->assertSee('Pindah ke sesi sore karena auditorium dipakai gladi bersih pagi.');
+
+        // 4. Bersihkan data
+        $jadwal->delete();
+    }
+
+    public function test_matrix_with_date_opens_matching_termin_and_month(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        // 1. Klik tanggal di Maret 2026 (2026-03-14) harus membuka Termin 2, bukan Termin 4 (November)
+        $res = $this->actingAs($admin)->get('/admin/jadwals/matrix?tanggal=2026-03-14');
+        $res->assertStatus(200);
+        $res->assertSee('Termin 2');
+        $res->assertSee('14 Maret 2026');
+        $res->assertDontSee('November 2026');
+
+        // 2. modules-for-date API untuk Maret 2026 mengembalikan termin_nama Termin 2
+        $resApi = $this->actingAs($admin)->getJson('/admin/jadwals/modules-for-date?date=2026-03-15');
+        $resApi->assertStatus(200);
+        $resApi->assertJson([
+            'termin_nama' => 'Termin 2',
+        ]);
+        $this->assertNotEmpty($resApi->json('daftar_minggu'));
+    }
+
+    public function test_roadmap_page_renders_successfully(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $response = $this->actingAs($admin)->get(route('admin.roadmap.index'));
+        $response->assertStatus(200);
+        $response->assertSee('Roadmap Pengembangan Sistem');
+        $response->assertSee('Navigasi Kalender Multi-Bulan');
+        $response->assertSee('Sinkronisasi Termin Dinamis');
+    }
+
+    public function test_create_jadwal_dropdown_moduls_scoped_to_academic_year_without_duplicates(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        // 1. Matriks tanggal 2026-11-14 harus Semester Ganjil & modul Ganjil (bukan Genap)
+        $resMatrix = $this->actingAs($admin)->get(route('admin.jadwals.matrix', ['tanggal' => '2026-11-14']));
+        $resMatrix->assertStatus(200);
+        $resMatrix->assertSee('Semester Ganjil');
+        $this->assertEquals('Ganjil', $resMatrix->viewData('semesterFilter'));
+
+        // 2. Form Tambah Jadwal pada tanggal 2026-11-14 hanya berisi modul Ganjil
+        $response = $this->actingAs($admin)->get(route('admin.jadwals.create', [
+            'tanggal' => '2026-11-14',
+        ]));
+        $response->assertStatus(200);
+        
+        $modulsInView = $response->viewData('moduls');
+        $this->assertNotEmpty($modulsInView);
+        
+        // Pastikan seluruh modul bertipe Ganjil
+        foreach ($modulsInView as $m) {
+            $this->assertEquals('Ganjil', $m->tipe_semester, "Modul {$m->kode} ({$m->nama}) seharusnya bertipe Ganjil, bukan Genap");
+        }
+
+        // Pastikan tidak ada modul Genap (seperti KRD atau RSP)
+        $kodes = $modulsInView->pluck('kode')->all();
+        $this->assertNotContains('KRD', $kodes);
+        $this->assertNotContains('RSP', $kodes);
+
+        // Pastikan tidak ada ID atau kode modul yang duplikat
+        $ids = $modulsInView->pluck('id')->all();
+        $this->assertEquals(count($ids), count(array_unique($ids)), 'Daftar ID modul pada dropdown tidak boleh memiliki duplikat');
+        $this->assertEquals(count($kodes), count(array_unique($kodes)), 'Daftar kode modul pada dropdown tidak boleh memiliki duplikat');
+    }
 }
+
+
 

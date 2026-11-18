@@ -42,6 +42,37 @@ class Setting extends Model
     }
 
     /**
+     * Ambil tahun ajaran aktif saat ini (contoh: '2026/2027').
+     */
+    public static function getActiveTahunAjaran(): string
+    {
+        $ta = static::get('active_tahun_ajaran');
+        if ($ta) {
+            return $ta;
+        }
+
+        $activeSemester = Semester::where('is_aktif', true)->first();
+        if ($activeSemester && $activeSemester->tahun_ajaran) {
+            static::set('active_tahun_ajaran', $activeSemester->tahun_ajaran);
+            return $activeSemester->tahun_ajaran;
+        }
+
+        $code = static::getActiveTahunSemester();
+        $year = (int) explode('.', $code)[0];
+        $ta = "{$year}/" . ($year + 1);
+        static::set('active_tahun_ajaran', $ta);
+        return $ta;
+    }
+
+    /**
+     * Setel tahun ajaran aktif.
+     */
+    public static function setActiveTahunAjaran(string $tahunAjaran): void
+    {
+        static::set('active_tahun_ajaran', $tahunAjaran);
+    }
+
+    /**
      * Ambil kode tahun semester aktif saat ini (contoh: '2026.1' untuk Ganjil, '2026.2' untuk Genap).
      */
     public static function getActiveTahunSemester(): string

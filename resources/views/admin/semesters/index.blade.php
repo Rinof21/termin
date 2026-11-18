@@ -31,28 +31,28 @@
         </div>
     </div>
 
-    <!-- Banner Status Semester Aktif Saat Ini -->
-    <div class="p-4 sm:p-5 bg-gradient-to-r from-brand-500/10 via-indigo-500/5 to-transparent border border-brand-200/80 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <!-- Banner Status Semester Berjalan (Deteksi Otomatis) -->
+    <div class="p-4 sm:p-5 bg-gradient-to-r from-emerald-500/10 via-brand-500/5 to-transparent border border-emerald-200/80 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div class="flex items-start sm:items-center gap-3.5">
-            <div class="w-11 h-11 rounded-2xl bg-brand-600 text-white flex items-center justify-center font-bold text-xl shadow-md shadow-brand-500/20 shrink-0">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-xl shadow-md shadow-emerald-500/20 shrink-0">
                 <i class="bi bi-mortarboard-fill"></i>
             </div>
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-xs uppercase font-extrabold text-brand-700 tracking-wider">Tahun Semester Aktif Saat Ini</span>
+                    <span class="text-xs uppercase font-extrabold text-emerald-800 tracking-wider">Periode Semester Berjalan</span>
                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                        Sedang Berjalan
+                        Deteksi Otomatis Kalender
                     </span>
                 </div>
                 <div class="text-base sm:text-lg font-bold text-slate-900 mt-0.5 flex items-center gap-2.5">
-                    <span class="font-mono text-base font-extrabold text-brand-700 bg-white px-2.5 py-0.5 rounded-lg border border-brand-200 shadow-2xs">
-                        {{ $activeTahunSemester ?? '2026.1' }}
+                    <span class="font-mono text-base font-extrabold text-emerald-700 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 shadow-2xs">
+                        {{ $activeTahunSemester ?? '2026.2' }}
                     </span>
-                    <span>Semester {{ $activeSemester ?? 'Ganjil' }}</span>
+                    <span>Semester {{ $activeSemester ?? 'Genap' }}</span>
                 </div>
                 <p class="text-xs text-slate-600 mt-0.5">
-                    Seluruh kalender kuliah, plotting modul, dan jadwal termin di sistem saat ini disaring sesuai periode <strong>{{ $activeTahunSemester ?? '2026.1' }}</strong>.
+                    Sistem mendeteksi periode berjalan secara otomatis berdasarkan rentang tanggal kalender akademik. Seluruh modul dan jadwal disinkronkan dengan periode <strong>{{ $activeTahunSemester ?? '2026.2' }}</strong>.
                 </p>
             </div>
         </div>
@@ -60,7 +60,7 @@
         <div class="flex items-center gap-2 shrink-0">
             <a href="{{ route('admin.termins.index') }}" 
                class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 shadow-xs transition flex items-center gap-1.5">
-                <i class="bi bi-calendar-range text-brand-600"></i>
+                <i class="bi bi-calendar-range text-emerald-600"></i>
                 <span>Kelola Jadwal Termin</span>
             </a>
         </div>
@@ -144,7 +144,7 @@
                         <th class="px-4 py-3.5">Rentang Tanggal</th>
                         <th class="px-4 py-3.5 text-center">Termin</th>
                         <th class="px-4 py-3.5 text-center">Modul</th>
-                        <th class="px-4 py-3.5 text-center">Status</th>
+                        <th class="px-4 py-3.5 text-center">Status Periode</th>
                         <th class="px-5 py-3.5 text-right">Tindakan</th>
                     </tr>
                 </thead>
@@ -235,23 +235,27 @@
                                 @endif
                             </td>
 
-                            <!-- Status & Tombol Aktifkan -->
+                            <!-- Status Periode (Deteksi Otomatis Kalender) -->
                             <td class="px-4 py-3.5 text-center">
                                 @if($isCurrentActive)
-                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs">
+                                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-xs" title="Terdeteksi otomatis berdasarkan rentang tanggal kalender">
                                         <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                                        Aktif
+                                        Periode Berjalan
+                                    </span>
+                                @elseif($semester->status_periode === 'Akan Datang')
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200" title="Periode belum dimulai">
+                                        <i class="bi bi-clock"></i>
+                                        Akan Datang
+                                    </span>
+                                @elseif($semester->status_periode === 'Selesai')
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500 border border-slate-200" title="Periode telah berakhir">
+                                        <i class="bi bi-check2-circle"></i>
+                                        Selesai
                                     </span>
                                 @else
-                                    <form action="{{ route('admin.semesters.activate', $semester) }}" method="POST" class="inline-block"
-                                          data-confirm="Aktifkan {{ $semester->kode }} ({{ $semester->nama }}) sebagai semester akademik saat ini?"
-                                          data-confirm-title="Aktifkan Semester">
-                                        @csrf
-                                        <button type="submit" 
-                                                class="px-2.5 py-1 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-slate-200 hover:border-brand-200 transition">
-                                            Aktifkan
-                                        </button>
-                                    </form>
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-50 text-slate-400 border border-slate-200">
+                                        -
+                                    </span>
                                 @endif
                             </td>
 

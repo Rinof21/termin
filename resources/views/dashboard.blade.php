@@ -10,12 +10,13 @@
     <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <div class="flex items-center gap-2">
-                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Sistem Penjadwalan S1 Kedokteran</h1>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">SINAPS S1 Kedokteran</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ ($activeSemester ?? 'Ganjil') === 'Ganjil' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
                     Semester {{ $activeSemester ?? 'Ganjil' }} (Aktif)
                 </span>
             </div>
-            <p class="text-sm text-slate-500 mt-1">
+            <p class="text-xs text-slate-500 font-medium mt-0.5">Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi</p>
+            <p class="text-xs text-slate-500 mt-1">
                 Selamat datang, <strong>{{ Auth::user()->name }}</strong> &bull; Peran: 
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 border border-brand-200">
                     {{ Auth::user()->roles->pluck('name')->first() ?? 'Belum ada peran' }}

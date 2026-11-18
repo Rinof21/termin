@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             TerminSeeder::class,         // Master Jadwal Termin
             DosenSeeder::class,          // Master Data Dosen Prodi Kedokteran
             ModulSeeder::class,          // Master Modul Pembelajaran & Mata Kuliah
+            RuanganSeeder::class,        // Master Ruangan Kuliah & Laboratorium
         ]);
 
         // 2. Dummy / Sample Data Seeders (HANYA dijalankan di local / testing, TIDAK di production)

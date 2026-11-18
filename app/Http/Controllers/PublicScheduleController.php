@@ -8,6 +8,7 @@ use App\Models\Modul;
 use App\Models\Semester;
 use App\Models\Setting;
 use App\Models\Termin;
+use App\Support\AcademicContext;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -155,8 +156,8 @@ class PublicScheduleController extends Controller
         $selectedDay = collect($days)->firstWhere('slug', $hariSlug) ?: $days[0];
         $selectedDate = $selectedDay['date'];
 
-        // Ambil modul-modul pada semester terpilih
-        $moduls = Modul::where('tipe_semester', $semesterFilter)->orderBy('id')->get();
+        // Ambil modul-modul pada jangkauan tahun ajaran tanggal terpilih
+        $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter);
         $dosens = Dosen::orderBy('nama')->get();
         $kelompoks = Jadwal::whereHas('modul', function ($q) use ($semesterFilter) {
                 $q->where('tipe_semester', $semesterFilter);
@@ -375,11 +376,27 @@ class PublicScheduleController extends Controller
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $kelompok = $request->query('kelompok');
+        $start = $request->query('start');
+        $end = $request->query('end');
+
+        $referenceDate = $start ? Carbon::parse($start)->addDays(15)->format('Y-m-d') : date('Y-m-d');
+        $tahunAjaran = AcademicContext::getTahunAjaranForDate($referenceDate) ?: Setting::getActiveTahunAjaran();
 
         $jadwals = Jadwal::with('modul', 'dosen')
-            ->whereHas('modul', function ($q) use ($semesterFilter) {
+            ->when($start, function ($q, $start) {
+                return $q->whereDate('tanggal', '>=', substr($start, 0, 10));
+            })
+            ->when($end, function ($q, $end) {
+                return $q->whereDate('tanggal', '<=', substr($end, 0, 10));
+            })
+            ->whereHas('modul', function ($q) use ($semesterFilter, $tahunAjaran) {
                 if ($semesterFilter && $semesterFilter !== 'Semua') {
                     $q->where('tipe_semester', $semesterFilter);
+                }
+                if ($tahunAjaran) {
+                    $q->where(function ($mq) use ($tahunAjaran) {
+                        $mq->where('tahun_ajaran', $tahunAjaran)->orWhereNull('tahun_ajaran');
+                    });
                 }
             })
             ->when($modulId, function ($query, $modulId) {
@@ -454,8 +471,11 @@ class PublicScheduleController extends Controller
                     'dosen' => $dosenLabel,
                     'dosen_utama' => $dosenUtama,
                     'dosen_pendamping' => $pendampingList,
+                    'dosen_pengampu_list' => $j->dosen_pengampu_list,
                     'dosen_all_labels' => $allLabels,
                     'dosen_inisial' => $dosenInisial,
+                    'pj_modul' => $j->pj_modul_formatted,
+                    'pj_modul_list' => $j->pj_modul_list->map(fn($p) => ['kode' => $p->kode, 'nama' => $p->nama])->values()->all(),
                     'ruangan' => $j->ruangan ?? '-',
                     'kelompok' => $j->kelompok ?? 'Semua Kelompok',
                     'catatan' => $j->catatan ?? '-',
