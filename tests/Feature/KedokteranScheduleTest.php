@@ -1076,8 +1076,8 @@ class KedokteranScheduleTest extends TestCase
             $this->assertEquals('2026/2027', $m['tahun_ajaran']);
         }
 
-        // 2. Tanggal di 2025 (jangkauan T.A. 2025/2026)
-        $date2025 = '2025-05-10';
+        // 2. Tanggal di 2025 (jangkauan T.A. 2025/2026 Termin 4 Ganjil: 12 Mei - 22 Jun 2025)
+        $date2025 = '2025-05-15';
         $res2025 = $this->actingAs($admin)->getJson(route('admin.jadwals.modules-for-date', ['date' => $date2025]));
         $res2025->assertStatus(200);
         $res2025->assertJson([
@@ -1240,6 +1240,75 @@ class KedokteranScheduleTest extends TestCase
         $ids = $modulsInView->pluck('id')->all();
         $this->assertEquals(count($ids), count(array_unique($ids)), 'Daftar ID modul pada dropdown tidak boleh memiliki duplikat');
         $this->assertEquals(count($kodes), count(array_unique($kodes)), 'Daftar kode modul pada dropdown tidak boleh memiliki duplikat');
+    }
+
+    public function test_moduls_filtered_by_termin_on_calendar_api_and_matrix(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        // Buat 3 modul dengan termin berbeda pada T.A. 2026/2027 Semester Ganjil
+        $mTermin1 = Modul::create([
+            'kode' => 'UT-T1',
+            'nama' => 'Modul Khusus Termin 1',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 1',
+            'warna' => '#f97316',
+        ]);
+
+        $mTermin23 = Modul::create([
+            'kode' => 'UT-T23',
+            'nama' => 'Modul Lintas Termin 2-3',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 2 - 3',
+            'warna' => '#06b6d4',
+        ]);
+
+        $mAllTermin = Modul::create([
+            'kode' => 'UT-ALL',
+            'nama' => 'Modul Sepanjang Semester',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 1 - 4 (Sepanjang Semester)',
+            'warna' => '#84cc16',
+        ]);
+
+        try {
+            // 1. Cek tanggal di Termin 1 Ganjil (2026-01-15) -> UT-T1 & UT-ALL tampil, UT-T23 & modul Termin 4 TIDAK tampil
+            $resT1 = $this->actingAs($admin)->getJson(route('admin.jadwals.modules-for-date', ['date' => '2026-01-15']));
+            $resT1->assertStatus(200);
+            $kodesT1 = collect($resT1->json('moduls'))->pluck('kode')->all();
+            $this->assertContains('UT-T1', $kodesT1);
+            $this->assertContains('UT-ALL', $kodesT1);
+            $this->assertNotContains('UT-T23', $kodesT1);
+            $this->assertNotContains('BM1', $kodesT1);
+
+            // 2. Cek tanggal di Termin 3 Ganjil (2026-04-15) -> UT-T23 & UT-ALL tampil, UT-T1 & modul Termin 4 TIDAK tampil
+            $resT3 = $this->actingAs($admin)->getJson(route('admin.jadwals.modules-for-date', ['date' => '2026-04-15']));
+            $resT3->assertStatus(200);
+            $kodesT3 = collect($resT3->json('moduls'))->pluck('kode')->all();
+            $this->assertContains('UT-T23', $kodesT3);
+            $this->assertContains('UT-ALL', $kodesT3);
+            $this->assertNotContains('UT-T1', $kodesT3);
+            $this->assertNotContains('BM1', $kodesT3);
+
+            // 3. Cek tampilan Matriks pada Termin 3 Ganjil (2026-04-15) -> modul yang tampil sesuai Termin 3
+            $resMatrixT3 = $this->actingAs($admin)->get(route('admin.jadwals.matrix', ['tanggal' => '2026-04-15']));
+            $resMatrixT3->assertStatus(200);
+            $matrixKodesT3 = $resMatrixT3->viewData('moduls')->pluck('kode')->all();
+            $this->assertContains('UT-T23', $matrixKodesT3);
+            $this->assertContains('UT-ALL', $matrixKodesT3);
+            $this->assertNotContains('UT-T1', $matrixKodesT3);
+            $this->assertNotContains('BM1', $matrixKodesT3);
+        } finally {
+            $mTermin1->delete();
+            $mTermin23->delete();
+            $mAllTermin->delete();
+        }
     }
 }
 

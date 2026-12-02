@@ -627,12 +627,14 @@
                 <!-- Daftar Modul & Legenda Warna -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
                     <div class="flex items-center justify-between">
-                        <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Modul Semester {{ $semesterFilter }}:</h4>
+                        <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider">
+                            Modul {{ $currentTermin ? $currentTermin->nama : 'Semester ' . $semesterFilter }}:
+                        </h4>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ count($moduls) }} Modul</span>
                     </div>
                     
                     <div class="space-y-2">
-                        @foreach($moduls as $m)
+                        @forelse($moduls as $m)
                             <div class="p-2.5 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-slate-100 flex items-center justify-between text-xs transition">
                                 <div class="flex items-center gap-2.5 min-w-0">
                                     <span class="w-3 h-3 rounded-full shrink-0 shadow-2xs" style="background-color: {{ $m->warna }};"></span>
@@ -642,7 +644,11 @@
                                     {{ $m->kode }}
                                 </span>
                             </div>
-                        @endforeach
+                        @empty
+                            <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400 italic">
+                                Belum ada modul yang terdaftar pada termin ini.
+                            </div>
+                        @endforelse
                     </div>
                 </div>
 

@@ -13,7 +13,7 @@
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
             <div class="flex items-center gap-2.5 flex-wrap">
-                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Roadmap Pengembangan SINAPS</h1>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Roadmap Pengembangan Sistem SINAPS</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                     Versi 2.5 (Production)

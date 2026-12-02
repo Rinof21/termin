@@ -1007,9 +1007,12 @@
                     
                     <!-- Legenda & Daftar Modul Pembelajaran (Filter Cepat Kalender) -->
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Modul Semester {{ $semesterFilter }}:</h4>
-                            <div class="flex items-center gap-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider truncate"
+                                x-text="'Modul ' + (displayedTermin.is_in_termin ? displayedTermin.nama : 'Semester {{ $semesterFilter }}') + ':'">
+                                Modul {{ $currentTermin ? $currentTermin->nama : 'Semester ' . $semesterFilter }}:
+                            </h4>
+                            <div class="flex items-center gap-1.5 shrink-0">
                                 <template x-if="calendarFilterModul">
                                     <button type="button" 
                                             @click="calendarFilterModul = ''; refetchCalendarEvents()" 
@@ -1019,36 +1022,41 @@
                                         <span>Semua</span>
                                     </button>
                                 </template>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ count($moduls) }} Modul</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600"
+                                      x-text="displayedModuls.length + ' Modul'">{{ count($moduls) }} Modul</span>
                             </div>
                         </div>
                         
                         <div class="space-y-2">
-                            @foreach($moduls as $m)
+                            <template x-for="m in displayedModuls" :key="m.id">
                                 <div class="p-2.5 rounded-xl border flex items-center justify-between text-xs transition cursor-pointer select-none group"
-                                     :class="String(calendarFilterModul) === '{{ $m->id }}' 
+                                     :class="String(calendarFilterModul) === String(m.id) 
                                         ? 'ring-2 ring-brand-500 bg-brand-50/70 border-brand-300 shadow-xs' 
                                         : 'border-slate-100 bg-slate-50/70 hover:bg-slate-100/90 hover:border-slate-300'"
-                                     @click="filterCalendarByModul('{{ $m->id }}')"
-                                     title="Klik untuk filter kalender modul {{ $m->nama }}">
+                                     @click="filterCalendarByModul(String(m.id))"
+                                     :title="'Klik untuk filter kalender modul ' + m.nama">
                                     <div class="flex items-center gap-2.5 min-w-0">
-                                        <span class="w-3 h-3 rounded-full shrink-0 shadow-2xs transition-transform group-hover:scale-110" style="background-color: {{ $m->warna }};"></span>
-                                        <span class="truncate" :class="String(calendarFilterModul) === '{{ $m->id }}' ? 'text-brand-900 font-bold' : 'text-slate-800 font-semibold'">{{ $m->nama }}</span>
+                                        <span class="w-3 h-3 rounded-full shrink-0 shadow-2xs transition-transform group-hover:scale-110" :style="'background-color: ' + m.warna"></span>
+                                        <span class="truncate" :class="String(calendarFilterModul) === String(m.id) ? 'text-brand-900 font-bold' : 'text-slate-800 font-semibold'" x-text="m.nama"></span>
                                     </div>
                                     <div class="flex items-center gap-1.5 shrink-0">
-                                        <template x-if="String(calendarFilterModul) === '{{ $m->id }}'">
+                                        <template x-if="String(calendarFilterModul) === String(m.id)">
                                             <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-brand-600 text-white flex items-center gap-0.5 shadow-2xs">
                                                 <i class="bi bi-check2"></i>
                                                 <span>Aktif</span>
                                             </span>
                                         </template>
                                         <span class="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded border"
-                                              :class="String(calendarFilterModul) === '{{ $m->id }}' ? 'bg-white border-brand-200 text-brand-700' : 'bg-white border-slate-200 text-slate-600'">
-                                            {{ $m->kode }}
+                                              :class="String(calendarFilterModul) === String(m.id) ? 'bg-white border-brand-200 text-brand-700' : 'bg-white border-slate-200 text-slate-600'"
+                                              x-text="m.kode">
                                         </span>
                                     </div>
                                 </div>
-                            @endforeach
+                            </template>
+                            <div x-show="displayedModuls.length === 0"
+                                 class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400 italic">
+                                Belum ada modul yang terdaftar pada termin ini.
+                            </div>
                         </div>
                     </div>
 
@@ -1135,11 +1143,39 @@
 
                 // State Termin yang sedang aktif/dilihat pada header navigasi
                 displayedTermin: {
+                    nomor: {{ $currentTermin ? (int) $currentTermin->nomor : 'null' }},
                     nama: '{{ $currentTermin ? $currentTermin->nama : 'Termin Perkuliahan' }}',
+                    tipe_semester: '{{ $currentTermin ? $currentTermin->tipe_semester : $semesterFilter }}',
                     is_aktif: {{ ($currentTermin && $currentTermin->is_aktif) ? 'true' : 'false' }},
                     tahun_ajaran: '{{ $currentTermin->tahun_ajaran ?? '2026/2027' }}',
                     rentang_tanggal: '{{ $currentTermin ? $currentTermin->rentang_tanggal : '-' }}',
                     is_in_termin: {{ $currentTermin ? 'true' : 'false' }},
+                },
+
+                allModuls: {!! json_encode(($allModulsList ?? $moduls)->map(function($m) {
+                    return [
+                        'id' => $m->id,
+                        'kode' => $m->kode,
+                        'nama' => $m->nama,
+                        'warna' => $m->warna ?: '#4f46e5',
+                        'tipe_semester' => $m->tipe_semester,
+                        'tahun_ajaran' => $m->tahun_ajaran,
+                        'termin_numbers' => $m->termin_numbers,
+                    ];
+                })->values()) !!},
+
+                get displayedModuls() {
+                    const ta = this.displayedTermin.tahun_ajaran;
+                    const sem = this.displayedTermin.tipe_semester || '{{ $semesterFilter }}';
+                    const nomor = this.displayedTermin.nomor;
+                    return (this.allModuls || []).filter(m => {
+                        if (ta && m.tahun_ajaran && m.tahun_ajaran !== ta) return false;
+                        if (sem && sem !== 'Semua' && m.tipe_semester && m.tipe_semester !== sem) return false;
+                        if (nomor !== null && nomor !== undefined && Array.isArray(m.termin_numbers)) {
+                            return m.termin_numbers.includes(Number(nomor));
+                        }
+                        return true;
+                    });
                 },
 
                 // Seluruh daftar termin di database untuk sinkronisasi rentang waktu otomatis
@@ -1441,7 +1477,9 @@
 
                     if (bestTermin) {
                         this.displayedTermin = {
+                            nomor: Number(bestTermin.nomor),
                             nama: bestTermin.nama,
+                            tipe_semester: bestTermin.tipe_semester,
                             is_aktif: !!bestTermin.is_aktif,
                             tahun_ajaran: tahunAjaranCalculated,
                             rentang_tanggal: bestTermin.rentang_tanggal,
@@ -1449,12 +1487,19 @@
                         };
                     } else {
                         this.displayedTermin = {
+                            nomor: null,
                             nama: 'Di Luar Periode Termin',
+                            tipe_semester: '{{ $semesterFilter }}',
                             is_aktif: false,
                             tahun_ajaran: tahunAjaranCalculated,
                             rentang_tanggal: 'Di luar rentang termin akademik',
                             is_in_termin: false,
                         };
+                    }
+
+                    if (this.calendarFilterModul && !this.displayedModuls.some(m => String(m.id) === String(this.calendarFilterModul))) {
+                        this.calendarFilterModul = '';
+                        this.refetchCalendarEvents();
                     }
                 },
 

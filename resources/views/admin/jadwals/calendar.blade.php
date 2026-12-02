@@ -623,6 +623,10 @@
                             </div>
                         </div>
                     </template>
+                    <div x-show="!modulsList || modulsList.length === 0"
+                         class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-400 italic">
+                        Belum ada modul yang terdaftar pada termin ini.
+                    </div>
                 </div>
             </div>
 
@@ -863,21 +867,27 @@
                         const viewStart = info.view.currentStart;
                         const year = viewStart.getFullYear();
                         const month = String(viewStart.getMonth() + 1).padStart(2, '0');
-                        const monthKey = `${year}-${month}`;
-                        // Menggunakan tanggal 15 agar representatif untuk bulan kalender yang sedang dilihat
-                        const midMonthDate = `${year}-${month}-15`;
-                        const firstDayDate = `${year}-${month}-01`;
+                        const day = String(viewStart.getDate()).padStart(2, '0');
+                        const isMonthView = info.view.type === 'dayGridMonth' || info.view.type === 'listMonth';
+                        // Untuk tampilan bulan gunakan tanggal 15 (representatif), untuk minggu/hari gunakan tanggal awal tampilan
+                        const queryDate = isMonthView ? `${year}-${month}-15` : `${year}-${month}-${day}`;
+                        const periodKey = isMonthView ? `${year}-${month}` : `${year}-${month}-${day}`;
+                        const firstDayDate = isMonthView ? `${year}-${month}-01` : `${year}-${month}-${day}`;
 
                         self.currentViewedDate = firstDayDate;
 
-                        if (self.currentViewedMonth !== monthKey) {
-                            self.currentViewedMonth = monthKey;
-                            fetch('{{ route("admin.jadwals.modules-for-date") }}?date=' + midMonthDate)
+                        if (self.currentViewedMonth !== periodKey) {
+                            self.currentViewedMonth = periodKey;
+                            fetch('{{ route("admin.jadwals.modules-for-date") }}?date=' + queryDate)
                                 .then(res => res.json())
                                 .then(data => {
                                     if (data) {
                                         if (data.moduls) {
                                             self.modulsList = data.moduls;
+                                            if (self.filterModul && !data.moduls.some(m => String(m.id) === String(self.filterModul))) {
+                                                self.filterModul = '';
+                                                self.refetchCalendar();
+                                            }
                                         }
                                         if (data.tahun_ajaran) {
                                             self.currentTahunAjaran = data.tahun_ajaran;

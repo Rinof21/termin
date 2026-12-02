@@ -44,9 +44,10 @@ class JadwalController extends Controller implements HasMiddleware
 
         $activeSemester = AcademicContext::getActiveSemester();
         $activeTahunAjaran = AcademicContext::getTahunAjaranForDate($tanggal) ?: AcademicContext::getActiveTahunAjaran();
+        $targetTermin = AcademicContext::getTerminForDate($tanggal, $activeSemester, $activeTahunAjaran) ?: $activeTermin;
 
-        // Modul yang tampil adalah modul yang berada pada jangkauan tahun ajaran berdasarkan tanggal
-        $moduls = AcademicContext::getModulsForDate($tanggal, $activeSemester);
+        // Modul yang tampil disesuaikan dengan tahun ajaran, semester, dan termin pada tanggal berjalan
+        $moduls = AcademicContext::getModulsForDate($tanggal, $activeSemester, $targetTermin);
         $dosens = Dosen::orderBy('nama')->get();
         $kelompoks = Jadwal::whereHas('modul', function ($q) use ($activeSemester, $activeTahunAjaran) {
                 $q->where('tipe_semester', $activeSemester);
@@ -305,8 +306,8 @@ class JadwalController extends Controller implements HasMiddleware
         $selectedDay = collect($days)->firstWhere('slug', $hariSlug) ?: $days[0];
         $selectedDate = $selectedDay['date'];
 
-        // Ambil modul-modul pada jangkauan tahun ajaran tanggal terpilih
-        $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter);
+        // Ambil modul-modul sesuai termin & tahun ajaran tanggal terpilih
+        $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter, $currentTermin);
 
         // Susun Kolom Matriks: 1 Modul = 1 Kolom Murni (Persis sesuai jumlah data modul di aplikasi)
         $columns = [];
@@ -642,28 +643,10 @@ class JadwalController extends Controller implements HasMiddleware
         $tahunAjaran = AcademicContext::getTahunAjaranForDate($date) ?: AcademicContext::getActiveTahunAjaran();
         $tipeSemester = $semester ?: (AcademicContext::getSemesterTipeForDate($date) ?: AcademicContext::getActiveSemester());
 
-        $moduls = AcademicContext::getModulsForDate($date, $tipeSemester);
-
         // Cari Termin yang mencakup tanggal ini dan semester terpilih
-        $termin = Termin::whereDate('tanggal_mulai', '<=', $date)
-            ->whereDate('tanggal_selesai', '>=', $date)
-            ->where('tipe_semester', $tipeSemester)
-            ->orderByDesc('is_aktif')
-            ->first();
+        $termin = AcademicContext::getTerminForDate($date, $tipeSemester, $tahunAjaran);
 
-        if (!$termin) {
-            $termin = Termin::whereDate('tanggal_mulai', '<=', $date)
-                ->whereDate('tanggal_selesai', '>=', $date)
-                ->orderByDesc('is_aktif')
-                ->first();
-        }
-
-        if (!$termin) {
-            $termin = Termin::where('tahun_ajaran', $tahunAjaran)
-                ->where('tipe_semester', $tipeSemester)
-                ->orderBy('nomor')
-                ->first();
-        }
+        $moduls = AcademicContext::getModulsForDate($date, $tipeSemester, $termin);
 
         $daftarMinggu = $termin ? $termin->daftar_minggu : [];
 
@@ -740,11 +723,28 @@ class JadwalController extends Controller implements HasMiddleware
                   ->orWhereNull('tahun_ajaran');
             })
             ->where('tipe_semester', $activeSemester)
-            ->with(['mataKuliahs' => function ($q) {
+            ->with(['terminModel', 'mataKuliahs' => function ($q) {
                 $q->orderBy('nama');
             }])
             ->orderBy('nama')
             ->get();
+
+        // Jika dibuka dari matriks / kalender dengan tanggal tertentu, prioritaskan modul sesuai termin tanggal tersebut
+        if ($request->filled('tanggal')) {
+            $targetTermin = AcademicContext::getTerminForDate($tanggal, $activeSemester, $tahunAjaran);
+            if ($targetTermin) {
+                $filteredModuls = $moduls->filter(function (Modul $m) use ($targetTermin, $presetModulId) {
+                    if ($presetModulId && (string) $m->id === (string) $presetModulId) {
+                        return true;
+                    }
+                    return $m->matchesTermin($targetTermin);
+                })->values();
+
+                if ($filteredModuls->isNotEmpty()) {
+                    $moduls = $filteredModuls;
+                }
+            }
+        }
         $dosens = Dosen::orderBy('nama')->get();
         $slotJam = self::getSlotJam();
 

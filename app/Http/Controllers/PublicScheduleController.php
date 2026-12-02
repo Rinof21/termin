@@ -156,8 +156,9 @@ class PublicScheduleController extends Controller
         $selectedDay = collect($days)->firstWhere('slug', $hariSlug) ?: $days[0];
         $selectedDate = $selectedDay['date'];
 
-        // Ambil modul-modul pada jangkauan tahun ajaran tanggal terpilih
-        $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter);
+        // Ambil modul-modul sesuai termin & tahun ajaran tanggal terpilih
+        $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter, $currentTermin);
+        $allModulsList = Modul::with('terminModel')->orderBy('nama')->get();
         $dosens = Dosen::orderBy('nama')->get();
         $kelompoks = Jadwal::whereHas('modul', function ($q) use ($semesterFilter) {
                 $q->where('tipe_semester', $semesterFilter);
@@ -357,6 +358,7 @@ class PublicScheduleController extends Controller
             'grid',
             'jadwalsOnDate',
             'moduls',
+            'allModulsList',
             'dosens',
             'kelompoks',
             'splitKelompok',

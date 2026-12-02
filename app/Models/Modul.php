@@ -120,6 +120,82 @@ class Modul extends Model
     }
 
     /**
+     * Daftar nomor termin (1..4) yang dicakup oleh modul ini berdasarkan kolom `termin`.
+     * Mengembalikan null jika modul berlaku untuk seluruh termin (Sepanjang Semester / Lintas Termin / tidak diset).
+     */
+    public function getTerminNumbersAttribute(): ?array
+    {
+        $str = trim((string) $this->termin);
+
+        if ($str === '') {
+            if ($this->termin_id && $this->terminModel) {
+                return [(int) $this->terminModel->nomor];
+            }
+            return null;
+        }
+
+        if (preg_match('/sepanjang\s+semester|lintas\s+termin|semua\s+termin/i', $str)) {
+            return null;
+        }
+
+        // Tangani format rentang: "Termin 1 - 3", "Termin 2-4", "Termin 1 s/d 3"
+        if (preg_match('/(\d+)\s*(?:-|–|—|s\/d|s\.d\.?|sampai)\s*(\d+)/i', $str, $rangeMatch)) {
+            $start = (int) $rangeMatch[1];
+            $end = (int) $rangeMatch[2];
+            if ($start >= 1 && $start <= 10 && $end >= 1 && $end <= 10) {
+                return range(min($start, $end), max($start, $end));
+            }
+        }
+
+        // Tangani angka tunggal atau daftar: "Termin 3", "Termin 1, 3", "Termin 3 Ganjil"
+        if (preg_match_all('/\d+/', $str, $matches)) {
+            $nums = array_values(array_unique(array_filter(
+                array_map('intval', $matches[0]),
+                fn ($n) => $n >= 1 && $n <= 10
+            )));
+            if (!empty($nums)) {
+                sort($nums);
+                return $nums;
+            }
+        }
+
+        if ($this->termin_id && $this->terminModel) {
+            return [(int) $this->terminModel->nomor];
+        }
+
+        return null;
+    }
+
+    /**
+     * Periksa apakah modul ini tampil/aktif pada nomor termin tertentu.
+     */
+    public function matchesTerminNumber(?int $terminNomor): bool
+    {
+        if ($terminNomor === null) {
+            return true;
+        }
+
+        $numbers = $this->termin_numbers;
+        if ($numbers === null) {
+            return true;
+        }
+
+        return in_array($terminNomor, $numbers, true);
+    }
+
+    /**
+     * Periksa apakah modul ini tampil/aktif pada objek Termin tertentu.
+     */
+    public function matchesTermin(?Termin $termin): bool
+    {
+        if (!$termin) {
+            return true;
+        }
+
+        return $this->matchesTerminNumber((int) $termin->nomor);
+    }
+
+    /**
      * Relasi ke periode termin akademik.
      */
     public function terminModel()

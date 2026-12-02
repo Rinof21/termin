@@ -273,28 +273,95 @@ class AcademicContext
     }
 
     /**
-     * Ambil daftar modul yang berada pada jangkauan tahun ajaran berdasarkan tanggal yang ditentukan.
+     * Cari objek Termin yang menaungi tanggal tertentu (memprioritaskan tipe semester & status aktif).
      */
-    public static function getModulsForDate($date = null, $semesterFilter = null)
+    public static function getTerminForDate($date = null, $semesterFilter = null, $tahunAjaran = null): ?Termin
+    {
+        if (!$date) {
+            return static::getActiveTermin();
+        }
+
+        try {
+            $dateStr = $date instanceof \Carbon\CarbonInterface
+                ? $date->format('Y-m-d')
+                : \Carbon\Carbon::parse(substr((string) $date, 0, 10))->format('Y-m-d');
+        } catch (\Throwable $e) {
+            return static::getActiveTermin();
+        }
+
+        // 1. Cari termin yang rentang tanggalnya mencakup tanggal & cocok dengan semester terpilih
+        if ($semesterFilter && $semesterFilter !== 'Semua') {
+            $termin = Termin::whereDate('tanggal_mulai', '<=', $dateStr)
+                ->whereDate('tanggal_selesai', '>=', $dateStr)
+                ->where('tipe_semester', $semesterFilter)
+                ->orderByDesc('is_aktif')
+                ->first();
+            if ($termin) {
+                return $termin;
+            }
+        }
+
+        // 2. Cari termin mana saja yang mencakup tanggal ini
+        $termin = Termin::whereDate('tanggal_mulai', '<=', $dateStr)
+            ->whereDate('tanggal_selesai', '>=', $dateStr)
+            ->orderByDesc('is_aktif')
+            ->first();
+        if ($termin) {
+            return $termin;
+        }
+
+        // 3. Fallback: termin dalam tahun ajaran & tipe semester yang sama
+        $ta = $tahunAjaran ?: static::getTahunAjaranForDate($dateStr);
+        if ($ta && $semesterFilter && $semesterFilter !== 'Semua') {
+            $termin = Termin::where('tahun_ajaran', $ta)
+                ->where('tipe_semester', $semesterFilter)
+                ->orderByDesc('is_aktif')
+                ->orderBy('nomor')
+                ->first();
+            if ($termin) {
+                return $termin;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Ambil daftar modul yang berada pada jangkauan tahun ajaran, semester, dan termin berdasarkan tanggal yang ditentukan.
+     */
+    public static function getModulsForDate($date = null, $semesterFilter = null, ?Termin $termin = null)
     {
         $tahunAjaran = null;
-        if (static::isAdminArea() && session()->has('admin_filter_tahun_ajaran')) {
+        if ($termin && $termin->tahun_ajaran) {
+            $tahunAjaran = $termin->tahun_ajaran;
+        } elseif ($date) {
+            $tahunAjaran = static::getTahunAjaranForDate($date);
+        }
+
+        if (!$tahunAjaran && static::isAdminArea() && session()->has('admin_filter_tahun_ajaran')) {
             $tahunAjaran = session('admin_filter_tahun_ajaran');
         }
 
         if (!$tahunAjaran) {
-            $tahunAjaran = static::getTahunAjaranForDate($date) ?: static::getActiveTahunAjaran();
+            $tahunAjaran = static::getActiveTahunAjaran();
         }
 
         if (!$semesterFilter) {
-            if (static::isAdminArea() && session()->has('admin_filter_semester')) {
+            if ($termin && $termin->tipe_semester) {
+                $semesterFilter = $termin->tipe_semester;
+            } elseif ($date) {
+                $semesterFilter = static::getSemesterTipeForDate($date) ?: static::getActiveSemester();
+            } elseif (static::isAdminArea() && session()->has('admin_filter_semester')) {
                 $semesterFilter = session('admin_filter_semester');
             } else {
-                $semesterFilter = static::getSemesterTipeForDate($date) ?: static::getActiveSemester();
+                $semesterFilter = static::getActiveSemester();
             }
         }
 
-        return \App\Models\Modul::where(function ($q) use ($tahunAjaran) {
+        $targetTermin = $termin ?: static::getTerminForDate($date, $semesterFilter, $tahunAjaran);
+
+        $moduls = \App\Models\Modul::with('terminModel')
+            ->where(function ($q) use ($tahunAjaran) {
                 $q->where('tahun_ajaran', $tahunAjaran)
                   ->orWhereNull('tahun_ajaran');
             })
@@ -303,6 +370,14 @@ class AcademicContext
             })
             ->orderBy('nama')
             ->get();
+
+        if ($targetTermin) {
+            $moduls = $moduls->filter(function (\App\Models\Modul $m) use ($targetTermin) {
+                return $m->matchesTermin($targetTermin);
+            })->values();
+        }
+
+        return $moduls;
     }
 
     /**
