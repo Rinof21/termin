@@ -7,7 +7,7 @@
 @endsection
 
 @section('content')
-<div class="space-y-6" x-data="ruanganTableApp([{{ $ruangans->pluck('id')->implode(',') }}])">
+<div class="space-y-6" x-data="ruanganTableApp([{{ $ruangans->pluck('id')->implode(',') }}], @js($usageMap))">
     <!-- Header Halaman -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -167,6 +167,26 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($ruangans as $ruangan)
+                        @php
+                            $usage = $usageMap[$ruangan->id] ?? ['is_linked' => false, 'items' => [], 'jadwal_count' => 0, 'mata_kuliah_count' => 0, 'jadwal_trash_count' => 0];
+                            $isLinked = !empty($usage['is_linked']);
+                            $confirmHtml = null;
+                            if ($isLinked) {
+                                $listItems = '';
+                                foreach ($usage['items'] as $item) {
+                                    $listItems .= '<li class="flex items-center justify-between gap-2 py-1 border-b border-rose-100 last:border-b-0">'
+                                        . '<span class="text-slate-700 font-medium">' . e($item['table']) . '</span>'
+                                        . '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold text-[11px] shrink-0">' . (int) $item['count'] . ' ' . e($item['unit']) . '</span>'
+                                        . '</li>';
+                                }
+                                $kodeLabel = $ruangan->kode ? '[' . e($ruangan->kode) . '] ' : '';
+                                $confirmHtml = '<div class="text-left text-xs space-y-2.5 mt-1">'
+                                    . '<p class="text-slate-600">Data ruangan <strong>' . $kodeLabel . e($ruangan->nama) . '</strong> sudah tertaut ke tabel lain. Menghapus ruangan ini <strong>akan memengaruhi tabel terkait</strong> (pilihan ruangan & deteksi bentrok):</p>'
+                                    . '<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px]">' . $listItems . '</ul>'
+                                    . '<p class="text-slate-500 text-[11px] pt-0.5">Alternatif aman: Anda dapat mengubah status ruangan menjadi <strong>Nonaktif</strong>. Tetap ingin menghapus permanen?</p>'
+                                    . '</div>';
+                            }
+                        @endphp
                         <tr class="hover:bg-slate-50/60 transition" :class="selectedIds.includes({{ $ruangan->id }}) ? 'bg-brand-50/30' : ''">
                             <!-- Checkbox Item -->
                             <td x-show="isSelectMode" x-cloak class="px-4 py-4 text-center transition">
@@ -194,6 +214,20 @@
                                 @if($ruangan->keterangan)
                                     <div class="text-xs text-slate-400 line-clamp-1 mt-0.5">
                                         {{ $ruangan->keterangan }}
+                                    </div>
+                                @endif
+                                @if(($usage['jadwal_count'] ?? 0) > 0 || ($usage['mata_kuliah_count'] ?? 0) > 0)
+                                    <div class="flex items-center flex-wrap gap-1 mt-1">
+                                        @if(($usage['jadwal_count'] ?? 0) > 0)
+                                            <span class="inline-block text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.2 rounded-full">
+                                                {{ $usage['jadwal_count'] }} Jadwal
+                                            </span>
+                                        @endif
+                                        @if(($usage['mata_kuliah_count'] ?? 0) > 0)
+                                            <span class="inline-block text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.2 rounded-full">
+                                                {{ $usage['mata_kuliah_count'] }} Materi
+                                            </span>
+                                        @endif
                                     </div>
                                 @endif
                             </td>
@@ -255,13 +289,23 @@
                                         <i class="bi bi-pencil-square text-base"></i>
                                     </a>
 
-                                    <form action="{{ route('admin.ruangans.destroy', $ruangan) }}" method="POST" 
-                                          @submit="confirmDelete($event, '{{ addslashes($ruangan->nama) }}')">
+                                    <form action="{{ route('admin.ruangans.destroy', $ruangan) }}" method="POST"
+                                          @if($isLinked)
+                                              data-confirm-title="Peringatan: Data Ruangan Tertaut!"
+                                              data-confirm-icon="warning"
+                                              data-confirm-btn="Ya, Tetap Hapus"
+                                              data-confirm-html="{{ $confirmHtml }}"
+                                          @else
+                                              data-confirm-title="Hapus Ruangan?"
+                                              data-confirm-btn="Ya, Hapus Ruangan"
+                                              data-confirm="Ruangan '{{ addslashes($ruangan->nama) }}' akan dihapus permanen dari sistem."
+                                          @endif
+                                          class="inline">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" 
                                                 class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
-                                                title="Hapus Ruangan">
+                                                title="{{ $isLinked ? 'Hapus Ruangan (Tertaut ke tabel lain)' : 'Hapus Ruangan' }}">
                                             <i class="bi bi-trash text-base"></i>
                                         </button>
                                     </form>
@@ -292,11 +336,21 @@
 </div>
 
 <script>
-    function ruanganTableApp(currentPageIds) {
+    function ruanganTableApp(currentPageIds, usageMap = {}) {
         return {
             isSelectMode: false,
             selectedIds: [],
             pageIds: currentPageIds || [],
+            usageMap: usageMap || {},
+
+            escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            },
 
             get allSelected() {
                 return this.pageIds.length > 0 && this.pageIds.every(id => this.selectedIds.includes(id));
@@ -318,55 +372,54 @@
                 }
             },
 
-            confirmDelete(e, ruanganNama) {
-                e.preventDefault();
-                const form = e.target;
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        title: 'Hapus Ruangan?',
-                        text: 'Ruangan "' + ruanganNama + '" akan dihapus permanen dari sistem.',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonColor: '#ef4444',
-                        cancelButtonColor: '#64748b',
-                        confirmButtonText: 'Ya, Hapus Ruangan',
-                        cancelButtonText: 'Batal'
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            form.submit();
-                        }
-                    });
-                } else {
-                    if (confirm('Apakah Anda yakin ingin menghapus ruangan ' + ruanganNama + '?')) {
-                        form.submit();
-                    }
-                }
-            },
-
             confirmBulkDelete(e) {
                 e.preventDefault();
                 const form = e.target;
                 const count = this.selectedIds.length;
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        title: 'Hapus ' + count + ' Ruangan Terpilih?',
-                        text: 'Semua ruangan yang dipilih akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonColor: '#ef4444',
-                        cancelButtonColor: '#64748b',
-                        confirmButtonText: 'Ya, Hapus Massal',
-                        cancelButtonText: 'Batal'
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            form.submit();
-                        }
-                    });
-                } else {
-                    if (confirm('Apakah Anda yakin ingin menghapus ' + count + ' ruangan terpilih?')) {
-                        form.submit();
-                    }
+                if (count === 0) {
+                    swalAlert('Pilih Ruangan', 'Silakan pilih setidaknya satu ruangan untuk dihapus.', 'info');
+                    return false;
                 }
+
+                const linkedRuangans = this.selectedIds
+                    .map(id => this.usageMap[id])
+                    .filter(u => u && u.is_linked);
+
+                if (linkedRuangans.length > 0) {
+                    let rows = '';
+                    linkedRuangans.forEach(u => {
+                        const kodeLabel = u.kode ? `[${this.escapeHtml(u.kode)}] ` : '';
+                        const summary = (u.items || [])
+                            .map(item => `${this.escapeHtml(item.table)}: <strong>${item.count} ${this.escapeHtml(item.unit)}</strong>`)
+                            .join(' &bull; ');
+                        rows += `<li class="py-1.5 border-b border-rose-100 last:border-b-0">`
+                            + `<div class="font-bold text-slate-800">${kodeLabel}${this.escapeHtml(u.nama)}</div>`
+                            + `<div class="text-[11px] text-slate-600 mt-0.5">${summary}</div>`
+                            + `</li>`;
+                    });
+
+                    const html = `<div class="text-left text-xs space-y-2.5 mt-1">`
+                        + `<p class="text-slate-600">Sebanyak <strong>${linkedRuangans.length} dari ${count}</strong> ruangan yang dipilih sudah tertaut ke tabel lain. Menghapus data ini <strong>akan memengaruhi tabel terkait</strong>:</p>`
+                        + `<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 max-h-48 overflow-y-auto">${rows}</ul>`
+                        + `<p class="text-slate-500 text-[11px]">Alternatif aman: nonaktifkan ruangan jika hanya tidak dipakai sementara. Tindakan hapus bersifat permanen.</p>`
+                        + `</div>`;
+
+                    swalConfirm(
+                        'Peringatan: Data Ruangan Tertaut!',
+                        '',
+                        () => { form.submit(); },
+                        { html, confirmText: 'Ya, Tetap Hapus', icon: 'warning' }
+                    );
+                    return false;
+                }
+
+                swalConfirm(
+                    'Hapus ' + count + ' Ruangan Terpilih?',
+                    'Semua ruangan yang dipilih akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.',
+                    () => { form.submit(); },
+                    { confirmText: 'Ya, Hapus Massal', icon: 'warning' }
+                );
+                return false;
             }
         };
     }

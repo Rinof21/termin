@@ -177,6 +177,37 @@
     <!-- 1. Tampilan Grid Kartu Modul -->
     <div x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
         @forelse($moduls as $modul)
+            @php
+                $usage = $usageMap[$modul->id] ?? ['is_linked' => false, 'items' => [], 'jadwal_count' => 0, 'mata_kuliah_count' => 0, 'jadwal_trash_count' => 0];
+                $isLinked = !empty($usage['is_linked']);
+                $confirmHtml = null;
+                if ($isLinked) {
+                    $listItems = '';
+                    foreach ($usage['items'] as $item) {
+                        $listItems .= '<li class="flex items-center justify-between gap-2 py-1 border-b border-rose-100 last:border-b-0">'
+                            . '<span class="text-slate-700 font-medium">' . e($item['table']) . '</span>'
+                            . '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold text-[11px] shrink-0">' . (int) $item['count'] . ' ' . e($item['unit']) . '</span>'
+                            . '</li>';
+                    }
+                    $blockedNote = '';
+                    if (($usage['jadwal_count'] ?? 0) > 0) {
+                        $blockedNote = '<div class="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] text-left">'
+                            . '<strong>Catatan:</strong> Modul ini masih memiliki <strong>' . (int) $usage['jadwal_count'] . '</strong> jadwal kuliah aktif. Sistem akan menolak penghapusan sampai seluruh jadwal tersebut dihapus atau dipindahkan terlebih dahulu.'
+                            . '</div>';
+                    }
+                    $cascadeNote = '';
+                    if (($usage['mata_kuliah_count'] ?? 0) > 0 || ($usage['jadwal_trash_count'] ?? 0) > 0) {
+                        $cascadeNote = '<p class="text-rose-700 text-[11px] pt-0.5"><strong>Perhatian:</strong> Menghapus modul ini akan ikut <strong>menghapus permanen</strong> seluruh materi mata kuliah dan jadwal kotak sampah yang tertaut.</p>';
+                    }
+                    $confirmHtml = '<div class="text-left text-xs space-y-2.5 mt-1">'
+                        . '<p class="text-slate-600">Modul semester <strong>[' . e($modul->kode) . '] ' . e($modul->nama) . '</strong> sudah tertaut ke tabel lain. Menghapus modul ini <strong>akan memengaruhi tabel terkait</strong>:</p>'
+                        . '<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px]">' . $listItems . '</ul>'
+                        . $blockedNote
+                        . $cascadeNote
+                        . '<p class="text-slate-500 text-[11px] pt-0.5">Apakah Anda yakin tetap ingin melanjutkan penghapusan?</p>'
+                        . '</div>';
+                }
+            @endphp
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between hover:shadow-md transition overflow-hidden">
                 <div class="h-2 w-full" style="background-color: {{ $modul->warna }};"></div>
                 
@@ -291,12 +322,22 @@
                             </a>
 
                             <form action="{{ route('admin.moduls.destroy', $modul->id) }}" method="POST"
-                                  data-confirm="Apakah Anda yakin ingin menghapus modul '{{ addslashes($modul->nama) }}'?" class="inline">
+                                  @if($isLinked)
+                                      data-confirm-title="Peringatan: Modul Semester Tertaut!"
+                                      data-confirm-icon="warning"
+                                      data-confirm-btn="Ya, Tetap Hapus"
+                                      data-confirm-html="{{ $confirmHtml }}"
+                                  @else
+                                      data-confirm-title="Hapus Modul Semester?"
+                                      data-confirm-btn="Ya, Hapus Modul"
+                                      data-confirm="Apakah Anda yakin ingin menghapus modul '{{ addslashes($modul->nama) }}'?"
+                                  @endif
+                                  class="inline">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" 
                                         class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition"
-                                        title="Hapus Modul">
+                                        title="{{ $isLinked ? 'Hapus Modul (Tertaut ke tabel lain)' : 'Hapus Modul' }}">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </form>
@@ -362,6 +403,35 @@
                     @forelse($moduls as $modul)
                         @php
                             $isAktif = $modul->tipe_semester === $activeSemester;
+                            $usage = $usageMap[$modul->id] ?? ['is_linked' => false, 'items' => [], 'jadwal_count' => 0, 'mata_kuliah_count' => 0, 'jadwal_trash_count' => 0];
+                            $isLinked = !empty($usage['is_linked']);
+                            $confirmHtml = null;
+                            if ($isLinked) {
+                                $listItems = '';
+                                foreach ($usage['items'] as $item) {
+                                    $listItems .= '<li class="flex items-center justify-between gap-2 py-1 border-b border-rose-100 last:border-b-0">'
+                                        . '<span class="text-slate-700 font-medium">' . e($item['table']) . '</span>'
+                                        . '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold text-[11px] shrink-0">' . (int) $item['count'] . ' ' . e($item['unit']) . '</span>'
+                                        . '</li>';
+                                }
+                                $blockedNote = '';
+                                if (($usage['jadwal_count'] ?? 0) > 0) {
+                                    $blockedNote = '<div class="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] text-left">'
+                                        . '<strong>Catatan:</strong> Modul ini masih memiliki <strong>' . (int) $usage['jadwal_count'] . '</strong> jadwal kuliah aktif. Sistem akan menolak penghapusan sampai seluruh jadwal tersebut dihapus atau dipindahkan terlebih dahulu.'
+                                        . '</div>';
+                                }
+                                $cascadeNote = '';
+                                if (($usage['mata_kuliah_count'] ?? 0) > 0 || ($usage['jadwal_trash_count'] ?? 0) > 0) {
+                                    $cascadeNote = '<p class="text-rose-700 text-[11px] pt-0.5"><strong>Perhatian:</strong> Menghapus modul ini akan ikut <strong>menghapus permanen</strong> seluruh materi mata kuliah dan jadwal kotak sampah yang tertaut.</p>';
+                                }
+                                $confirmHtml = '<div class="text-left text-xs space-y-2.5 mt-1">'
+                                    . '<p class="text-slate-600">Modul semester <strong>[' . e($modul->kode) . '] ' . e($modul->nama) . '</strong> sudah tertaut ke tabel lain. Menghapus modul ini <strong>akan memengaruhi tabel terkait</strong>:</p>'
+                                    . '<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px]">' . $listItems . '</ul>'
+                                    . $blockedNote
+                                    . $cascadeNote
+                                    . '<p class="text-slate-500 text-[11px] pt-0.5">Apakah Anda yakin tetap ingin melanjutkan penghapusan?</p>'
+                                    . '</div>';
+                            }
                         @endphp
                         <tr class="hover:bg-slate-50/70 transition group {{ $isAktif ? 'bg-emerald-50/15' : '' }}">
                             <!-- No -->
@@ -495,7 +565,17 @@
 
                                     <!-- Tombol Hapus Modul -->
                                     <form action="{{ route('admin.moduls.destroy', $modul->id) }}" method="POST"
-                                          data-confirm="Apakah Anda yakin ingin menghapus modul '{{ addslashes($modul->nama) }}'?" class="inline">
+                                          @if($isLinked)
+                                              data-confirm-title="Peringatan: Modul Semester Tertaut!"
+                                              data-confirm-icon="warning"
+                                              data-confirm-btn="Ya, Tetap Hapus"
+                                              data-confirm-html="{{ $confirmHtml }}"
+                                          @else
+                                              data-confirm-title="Hapus Modul Semester?"
+                                              data-confirm-btn="Ya, Hapus Modul"
+                                              data-confirm="Apakah Anda yakin ingin menghapus modul '{{ addslashes($modul->nama) }}'?"
+                                          @endif
+                                          class="inline">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" 

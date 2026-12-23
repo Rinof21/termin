@@ -172,6 +172,68 @@ class KedokteranScheduleTest extends TestCase
         $this->assertDatabaseMissing('moduls', ['id' => $modul->id]);
     }
 
+    public function test_modul_delete_shows_warning_when_linked_to_other_tables(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        $modulLinked = Modul::create([
+            'kode' => 'MDL-MLNK',
+            'nama' => 'Modul Uji Peringatan',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 4',
+            'warna' => '#4f46e5',
+        ]);
+        $modulClean = Modul::create([
+            'kode' => 'MDL-MCLN',
+            'nama' => 'Modul Kosong Uji',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 4',
+            'warna' => '#10b981',
+        ]);
+
+        $mk = MataKuliah::create([
+            'modul_id' => $modulLinked->id,
+            'kode' => 'MK-MLNK-1',
+            'nama' => 'Materi Uji Modul',
+        ]);
+        $jadwal = Jadwal::create([
+            'modul_id' => $modulLinked->id,
+            'nama_kuliah' => 'Kuliah Uji Modul',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-11-28',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+        ]);
+
+        try {
+            $map = Modul::buildUsageMap(collect([$modulLinked, $modulClean]));
+            $this->assertTrue($map[$modulLinked->id]['is_linked']);
+            $this->assertEquals(1, $map[$modulLinked->id]['mata_kuliah_count']);
+            $this->assertEquals(1, $map[$modulLinked->id]['jadwal_count']);
+            $this->assertFalse($map[$modulClean->id]['is_linked']);
+
+            $response = $this->actingAs($admin)->get(route('admin.moduls.index', [
+                'search' => 'MDL-MLNK',
+                'tipe' => 'Ganjil',
+                'tahun_ajaran' => '2026/2027',
+            ]));
+            $response->assertStatus(200);
+            $response->assertSee('Peringatan: Modul Semester Tertaut!', false);
+            $response->assertSee('Mata Kuliah / Materi Modul', false);
+            $response->assertSee('Jadwal Kuliah Aktif', false);
+            $response->assertSee('akan memengaruhi tabel terkait', false);
+        } finally {
+            $jadwal->forceDelete();
+            $mk->delete();
+            $modulLinked->delete();
+            $modulClean->delete();
+        }
+    }
+
     public function test_jadwal_crud(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();
@@ -297,6 +359,74 @@ class KedokteranScheduleTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseMissing('dosens', ['id' => $d1->id]);
         $this->assertDatabaseMissing('dosens', ['id' => $d2->id]);
+    }
+
+    public function test_dosen_delete_shows_warning_when_linked_to_other_tables(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        $dosenLinked = Dosen::create(['kode' => 'ZLNK', 'nama' => 'Dosen Tertaut Uji']);
+        $dosenClean = Dosen::create(['kode' => 'ZCLN', 'nama' => 'Dosen Kosong Uji']);
+        $dosenSimilar = Dosen::create(['kode' => 'ZLN', 'nama' => 'Dosen Mirip Kode']);
+
+        $modul = Modul::create([
+            'kode' => 'MDL-LNK',
+            'nama' => 'Modul Uji Tautan Dosen',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 4',
+            'warna' => '#4f46e5',
+            'koordinator_id' => $dosenLinked->id,
+            'pj_modul' => 'ZLNK',
+        ]);
+
+        $mk = MataKuliah::create([
+            'modul_id' => $modul->id,
+            'kode' => 'MK-LNK-1',
+            'nama' => 'Materi Uji Tautan',
+            'dosen_id' => $dosenLinked->id,
+        ]);
+
+        $jadwal = Jadwal::create([
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Kuliah Uji Tautan',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-11-25',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+            'dosen_id' => $dosenLinked->id,
+            'pj_modul' => 'ZLNK',
+        ]);
+
+        try {
+            // 1. Cek akurasi usageMap (kode mirip 'ZLN' tidak boleh ikut terdeteksi dari 'ZLNK')
+            $map = Dosen::buildUsageMap(collect([$dosenLinked, $dosenClean, $dosenSimilar]));
+            $this->assertTrue($map[$dosenLinked->id]['is_linked']);
+            $this->assertEquals(1, $map[$dosenLinked->id]['modul_pj_count']);
+            $this->assertEquals(1, $map[$dosenLinked->id]['jadwal_pengajar_count']);
+            $this->assertEquals(1, $map[$dosenLinked->id]['jadwal_pengampu_utama_count']);
+            $this->assertEquals(1, $map[$dosenLinked->id]['jadwal_pj_count']);
+            $this->assertEquals(1, $map[$dosenLinked->id]['mata_kuliah_count']);
+            $this->assertFalse($map[$dosenClean->id]['is_linked']);
+            $this->assertFalse($map[$dosenSimilar->id]['is_linked']);
+
+            // 2. Cek halaman index dosen menampilkan peringatan SweetAlert data-confirm-html
+            $response = $this->actingAs($admin)->get(route('admin.dosens.index', ['search' => 'ZLNK']));
+            $response->assertStatus(200);
+            $response->assertSee('Peringatan: Data Dosen Tertaut!', false);
+            $response->assertSee('Modul Semester (PJ / Koordinator)', false);
+            $response->assertSee('Jadwal Kuliah (Dosen Pengajar / Pendamping)', false);
+            $response->assertSee('Mata Kuliah / Materi Modul', false);
+            $response->assertSee('akan memengaruhi tabel terkait', false);
+        } finally {
+            $jadwal->forceDelete();
+            $mk->delete();
+            $modul->delete();
+            $dosenLinked->delete();
+            $dosenClean->delete();
+            $dosenSimilar->delete();
+        }
     }
 
     public function test_semester_activation_and_filtering(): void
@@ -1205,6 +1335,22 @@ class KedokteranScheduleTest extends TestCase
         $response->assertSee('Roadmap Pengembangan Sistem');
         $response->assertSee('Navigasi Kalender Multi-Bulan');
         $response->assertSee('Sinkronisasi Termin Dinamis');
+    }
+
+    public function test_admin_guide_page_renders_successfully(): void
+    {
+        // Guest harus diarahkan ke login
+        $this->get(route('admin.guide.index'))->assertRedirect(route('login'));
+
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $response = $this->actingAs($admin)->get(route('admin.guide.index'));
+        $response->assertStatus(200);
+        $response->assertSee('Petunjuk Penggunaan Admin SINAPS');
+        $response->assertSee('Alur Kerja Cepat');
+        $response->assertSee('Referensi 9 Sesi Jam Kuliah Tetap');
+        $response->assertSee('Tanya Jawab (FAQ)');
+        $response->assertSee('Peringatan Hapus Data Dosen & Ruangan Tertaut', false);
+        $response->assertSee('Buka Kotak Sampah Jadwal');
     }
 
     public function test_create_jadwal_dropdown_moduls_scoped_to_academic_year_without_duplicates(): void

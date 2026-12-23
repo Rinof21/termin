@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 class Modul extends Model
 {
@@ -236,6 +237,101 @@ class Modul extends Model
     public function jadwals()
     {
         return $this->hasMany(Jadwal::class);
+    }
+
+    /**
+     * Hitung keterkaitan sekumpulan modul semester ke tabel lain tanpa N+1 query.
+     *
+     * @param  Collection<int, self>  $moduls
+     * @return array<int, array<string, mixed>>
+     */
+    public static function buildUsageMap(Collection $moduls): array
+    {
+        if ($moduls->isEmpty()) {
+            return [];
+        }
+
+        $modulIds = $moduls->pluck('id')->all();
+
+        $mataKuliahCounts = MataKuliah::whereIn('modul_id', $modulIds)
+            ->selectRaw('modul_id, COUNT(*) as total')
+            ->groupBy('modul_id')
+            ->pluck('total', 'modul_id')
+            ->all();
+
+        $jadwals = Jadwal::withTrashed()
+            ->whereIn('modul_id', $modulIds)
+            ->select('modul_id', 'deleted_at')
+            ->get();
+
+        $jadwalCounts = [];
+        $jadwalTrashCounts = [];
+        foreach ($jadwals as $j) {
+            $mId = (int) $j->modul_id;
+            if ($j->trashed()) {
+                $jadwalTrashCounts[$mId] = ($jadwalTrashCounts[$mId] ?? 0) + 1;
+            } else {
+                $jadwalCounts[$mId] = ($jadwalCounts[$mId] ?? 0) + 1;
+            }
+        }
+
+        $map = [];
+        foreach ($moduls as $modul) {
+            $id = (int) $modul->id;
+            $mataKuliahCount = (int) ($mataKuliahCounts[$id] ?? 0);
+            $jadwalCount = (int) ($jadwalCounts[$id] ?? 0);
+            $jadwalTrashCount = (int) ($jadwalTrashCounts[$id] ?? 0);
+
+            $items = [];
+            if ($mataKuliahCount > 0) {
+                $items[] = [
+                    'table' => 'Mata Kuliah / Materi Modul',
+                    'count' => $mataKuliahCount,
+                    'unit' => 'materi',
+                ];
+            }
+            if ($jadwalCount > 0) {
+                $items[] = [
+                    'table' => 'Jadwal Kuliah Aktif',
+                    'count' => $jadwalCount,
+                    'unit' => 'sesi',
+                ];
+            }
+            if ($jadwalTrashCount > 0) {
+                $items[] = [
+                    'table' => 'Jadwal di Kotak Sampah',
+                    'count' => $jadwalTrashCount,
+                    'unit' => 'sesi',
+                ];
+            }
+
+            $total = $mataKuliahCount + $jadwalCount + $jadwalTrashCount;
+
+            $map[$id] = [
+                'id' => $id,
+                'kode' => $modul->kode,
+                'nama' => $modul->nama,
+                'mata_kuliah_count' => $mataKuliahCount,
+                'jadwal_count' => $jadwalCount,
+                'jadwal_trash_count' => $jadwalTrashCount,
+                'total' => $total,
+                'is_linked' => $total > 0,
+                'items' => $items,
+            ];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Ringkasan keterkaitan satu modul semester ke tabel lain.
+     *
+     * @return array<string, mixed>
+     */
+    public function getUsageSummary(): array
+    {
+        $map = self::buildUsageMap(collect([$this]));
+        return $map[(int) $this->id];
     }
 }
 

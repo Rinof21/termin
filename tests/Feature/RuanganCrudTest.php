@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Jadwal;
+use App\Models\MataKuliah;
+use App\Models\Modul;
 use App\Models\Ruangan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,6 +130,63 @@ class RuanganCrudTest extends TestCase
         $response->assertRedirect('/admin/ruangans');
         $this->assertDatabaseMissing('ruangans', ['id' => $r1->id]);
         $this->assertDatabaseMissing('ruangans', ['id' => $r2->id]);
+    }
+
+    public function test_ruangan_delete_shows_warning_when_linked_to_other_tables(): void
+    {
+        $admin = $this->getAdminUser();
+
+        $ruanganLinked = Ruangan::create([
+            'kode' => 'RK-ZLNK',
+            'nama' => 'Ruang Uji Tautan 99',
+            'tipe' => 'Ruang Kuliah',
+            'is_aktif' => true,
+        ]);
+        $ruanganClean = Ruangan::create([
+            'kode' => 'RK-ZCLN',
+            'nama' => 'Ruang Kosong 99',
+            'tipe' => 'Ruang Kuliah',
+            'is_aktif' => true,
+        ]);
+
+        $modul = Modul::first();
+        $mk = MataKuliah::create([
+            'modul_id' => $modul->id,
+            'kode' => 'MK-RLNK-1',
+            'nama' => 'Materi Uji Ruangan',
+            'ruangan' => 'Ruang Uji Tautan 99',
+        ]);
+        $jadwal = Jadwal::create([
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Kuliah Uji Ruangan',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-11-26',
+            'jam_mulai' => '09:10',
+            'jam_selesai' => '10:00',
+            'ruangan' => 'Ruang Uji Tautan 99',
+        ]);
+
+        try {
+            // 1. Cek akurasi usageMap
+            $map = Ruangan::buildUsageMap(collect([$ruanganLinked, $ruanganClean]));
+            $this->assertTrue($map[$ruanganLinked->id]['is_linked']);
+            $this->assertEquals(1, $map[$ruanganLinked->id]['jadwal_count']);
+            $this->assertEquals(1, $map[$ruanganLinked->id]['mata_kuliah_count']);
+            $this->assertFalse($map[$ruanganClean->id]['is_linked']);
+
+            // 2. Cek halaman index ruangan menampilkan peringatan SweetAlert data-confirm-html
+            $response = $this->actingAs($admin)->get('/admin/ruangans?search=RK-ZLNK');
+            $response->assertStatus(200);
+            $response->assertSee('Peringatan: Data Ruangan Tertaut!', false);
+            $response->assertSee('Jadwal Kuliah Aktif', false);
+            $response->assertSee('Mata Kuliah / Materi Modul', false);
+            $response->assertSee('akan memengaruhi tabel terkait', false);
+        } finally {
+            $jadwal->forceDelete();
+            $mk->delete();
+            $ruanganLinked->delete();
+            $ruanganClean->delete();
+        }
     }
 }
 

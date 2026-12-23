@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Jadwal;
 use App\Models\MasterModul;
+use App\Models\MataKuliah;
 use App\Models\Modul;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -130,6 +132,71 @@ class MasterModulTest extends TestCase
         Modul::whereIn('kode', ['BATCH-1', 'BATCH-2'])->delete();
         $mm1->delete();
         $mm2->delete();
+    }
+
+    public function test_master_modul_delete_shows_warning_when_linked_to_other_tables(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        $mmLinked = MasterModul::create([
+            'kode' => 'KAT-LNK',
+            'nama' => 'Katalog Uji Tautan',
+            'warna' => '#ef4444',
+        ]);
+        $mmClean = MasterModul::create([
+            'kode' => 'KAT-CLN',
+            'nama' => 'Katalog Kosong Uji',
+            'warna' => '#3b82f6',
+        ]);
+
+        $modul = Modul::create([
+            'master_modul_id' => $mmLinked->id,
+            'kode' => 'KAT-LNK',
+            'nama' => 'Katalog Uji Tautan',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+            'semester' => 'Semester Ganjil',
+            'termin' => 'Termin 4',
+            'warna' => '#ef4444',
+        ]);
+        $mk = MataKuliah::create([
+            'modul_id' => $modul->id,
+            'kode' => 'MK-KLNK-1',
+            'nama' => 'Materi Uji Katalog',
+        ]);
+        $jadwal = Jadwal::create([
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Kuliah Uji Katalog',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-11-27',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+        ]);
+
+        try {
+            // 1. Cek akurasi usageMap
+            $map = MasterModul::buildUsageMap(collect([$mmLinked, $mmClean]));
+            $this->assertTrue($map[$mmLinked->id]['is_linked']);
+            $this->assertEquals(1, $map[$mmLinked->id]['modul_count']);
+            $this->assertEquals(1, $map[$mmLinked->id]['mata_kuliah_count']);
+            $this->assertEquals(1, $map[$mmLinked->id]['jadwal_count']);
+            $this->assertFalse($map[$mmClean->id]['is_linked']);
+
+            // 2. Cek halaman index katalog modul menampilkan peringatan SweetAlert data-confirm-html
+            $response = $this->actingAs($admin)->get(route('admin.master-moduls.index', ['search' => 'KAT-LNK']));
+            $response->assertStatus(200);
+            $response->assertSee('Peringatan: Modul Katalog Tertaut!', false);
+            $response->assertSee('Modul Semester (Plotting)', false);
+            $response->assertSee('Mata Kuliah / Materi Modul', false);
+            $response->assertSee('Jadwal Kuliah Aktif', false);
+            $response->assertSee('akan memengaruhi tautan data terkait', false);
+        } finally {
+            $jadwal->forceDelete();
+            $mk->delete();
+            $modul->delete();
+            $mmLinked->delete();
+            $mmClean->delete();
+        }
     }
 }
 

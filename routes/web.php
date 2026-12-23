@@ -4,6 +4,7 @@ use App\Http\Controllers\AcademicContextController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenController;
+use App\Http\Controllers\GuideController;
 use App\Http\Controllers\JadwalController;
 use App\Http\Controllers\MasterModulController;
 use App\Http\Controllers\MataKuliahController;
@@ -107,5 +108,8 @@ Route::middleware('auth')->group(function () {
 
         // Informasi Roadmap Pengembangan & Changelog Fitur
         Route::get('roadmap', [RoadmapController::class, 'index'])->name('roadmap.index');
+
+        // Petunjuk Penggunaan / Panduan Admin SINAPS
+        Route::get('petunjuk-penggunaan', [GuideController::class, 'index'])->name('guide.index');
     });
 });

@@ -47,13 +47,16 @@ class RuanganController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $usageMap = Ruangan::buildUsageMap($ruangans->getCollection());
+
         return view('admin.ruangans.index', compact(
             'ruangans',
             'counts',
             'tipes',
             'search',
             'tipeFilter',
-            'statusFilter'
+            'statusFilter',
+            'usageMap'
         ));
     }
 

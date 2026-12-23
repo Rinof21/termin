@@ -128,6 +128,12 @@
                             <span class="flex-1">Roadmap Sistem</span>
                             <span class="px-1.5 py-0.2 text-[10px] font-bold rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">Baru</span>
                         </a>
+
+                        <a href="{{ route('admin.guide.index') }}" 
+                           class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition {{ request()->routeIs('admin.guide.*') ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                            <i class="bi bi-book-half text-lg {{ request()->routeIs('admin.guide.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
+                            <span class="flex-1">Petunjuk Penggunaan</span>
+                        </a>
                     </nav>
                 </div>
 
@@ -522,22 +528,27 @@
 
         // Helper fungsi global konfirmasi & alert SweetAlert2
         window.swalConfirm = function(title, text, confirmCallback, options = {}) {
-            Swal.fire({
+            const config = {
                 title: title || 'Konfirmasi',
-                text: text || 'Apakah Anda yakin ingin melanjutkan tindakan ini?',
                 icon: options.icon || 'warning',
                 showCancelButton: true,
                 confirmButtonColor: options.confirmColor || '#e11d48',
                 cancelButtonColor: '#64748b',
                 confirmButtonText: options.confirmText || 'Ya, Lanjutkan!',
-                cancelButtonText: 'Batal',
+                cancelButtonText: options.cancelText || 'Batal',
                 reverseButtons: true,
                 customClass: {
                     popup: 'rounded-2xl font-sans shadow-xl',
                     confirmButton: 'rounded-xl px-4 py-2.5 text-sm font-semibold',
                     cancelButton: 'rounded-xl px-4 py-2.5 text-sm font-semibold'
                 }
-            }).then((result) => {
+            };
+            if (options.html) {
+                config.html = options.html;
+            } else {
+                config.text = text || 'Apakah Anda yakin ingin melanjutkan tindakan ini?';
+            }
+            Swal.fire(config).then((result) => {
                 if (result.isConfirmed) {
                     confirmCallback();
                 }
@@ -622,16 +633,18 @@
                 e.stopImmediatePropagation();
 
                 const message = form.getAttribute('data-confirm') || 'Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.';
+                const htmlMessage = form.getAttribute('data-confirm-html');
                 const title = form.getAttribute('data-confirm-title') || 'Konfirmasi Hapus';
+                const confirmText = form.getAttribute('data-confirm-btn') || 'Ya, Lanjutkan!';
+                const confirmIcon = form.getAttribute('data-confirm-icon') || 'warning';
 
-                Swal.fire({
+                const swalConfig = {
                     title: title,
-                    text: message,
-                    icon: 'warning',
+                    icon: confirmIcon,
                     showCancelButton: true,
                     confirmButtonColor: '#e11d48',
                     cancelButtonColor: '#64748b',
-                    confirmButtonText: 'Ya, Lanjutkan!',
+                    confirmButtonText: confirmText,
                     cancelButtonText: 'Batal',
                     reverseButtons: true,
                     customClass: {
@@ -639,7 +652,14 @@
                         confirmButton: 'rounded-xl px-4 py-2.5 text-sm font-semibold',
                         cancelButton: 'rounded-xl px-4 py-2.5 text-sm font-semibold'
                     }
-                }).then((result) => {
+                };
+                if (htmlMessage) {
+                    swalConfig.html = htmlMessage;
+                } else {
+                    swalConfig.text = message;
+                }
+
+                Swal.fire(swalConfig).then((result) => {
                     if (result.isConfirmed) {
                         form.dataset.swalConfirmed = 'true';
                         form.submit();

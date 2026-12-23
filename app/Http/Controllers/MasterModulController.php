@@ -39,7 +39,9 @@ class MasterModulController extends Controller implements HasMiddleware
             ->paginate(12)
             ->withQueryString();
 
-        return view('admin.master_moduls.index', compact('masterModuls', 'search'));
+        $usageMap = MasterModul::buildUsageMap($masterModuls->getCollection());
+
+        return view('admin.master_moduls.index', compact('masterModuls', 'search', 'usageMap'));
     }
 
     /**
@@ -125,10 +127,13 @@ class MasterModulController extends Controller implements HasMiddleware
             'ids.*' => 'exists:master_moduls,id',
         ]);
 
+        $linkedPlottingCount = \App\Models\Modul::whereIn('master_modul_id', $request->ids)->count();
         $count = MasterModul::whereIn('id', $request->ids)->delete();
 
+        $info = $linkedPlottingCount > 0 ? " ({$linkedPlottingCount} plotting semester terkait dilepas tautannya)" : "";
+
         return redirect()->route('admin.master-moduls.index')
-            ->with('success', "{$count} modul berhasil dihapus dari Katalog Master.");
+            ->with('success', "{$count} modul berhasil dihapus dari Katalog Master{$info}.");
     }
 }
 

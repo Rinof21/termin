@@ -11,7 +11,7 @@
 @endsection
 
 @section('content')
-<div class="space-y-6" x-data="{ viewMode: 'grid', isSelectMode: false, selectedIds: [] }">
+<div class="space-y-6" x-data="masterModulApp(@js($usageMap))">
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -99,7 +99,7 @@
             <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center" x-text="selectedIds.length"></span>
             <span class="text-xs font-bold text-indigo-900">modul katalog dipilih</span>
         </div>
-        <form action="{{ route('admin.master-moduls.bulk-delete') }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus modul katalog yang dipilih?');">
+        <form action="{{ route('admin.master-moduls.bulk-delete') }}" method="POST" @submit="confirmBulkDelete($event)">
             @csrf
             <template x-for="id in selectedIds" :key="id">
                 <input type="hidden" name="ids[]" :value="id">
@@ -114,6 +114,25 @@
     <!-- Tampilan 1: Grid Card Mode -->
     <div x-show="viewMode === 'grid'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         @forelse($masterModuls as $mm)
+            @php
+                $usage = $usageMap[$mm->id] ?? ['is_linked' => false, 'items' => [], 'modul_count' => 0];
+                $isLinked = !empty($usage['is_linked']);
+                $confirmHtml = null;
+                if ($isLinked) {
+                    $listItems = '';
+                    foreach ($usage['items'] as $item) {
+                        $listItems .= '<li class="flex items-center justify-between gap-2 py-1 border-b border-rose-100 last:border-b-0">'
+                            . '<span class="text-slate-700 font-medium">' . e($item['table']) . '</span>'
+                            . '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold text-[11px] shrink-0">' . (int) $item['count'] . ' ' . e($item['unit']) . '</span>'
+                            . '</li>';
+                    }
+                    $confirmHtml = '<div class="text-left text-xs space-y-2.5 mt-1">'
+                        . '<p class="text-slate-600">Modul katalog <strong>[' . e($mm->kode) . '] ' . e($mm->nama) . '</strong> sudah tertaut ke tabel lain. Menghapus modul katalog ini <strong>akan memengaruhi tautan data terkait</strong>:</p>'
+                        . '<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px]">' . $listItems . '</ul>'
+                        . '<p class="text-slate-500 text-[11px] pt-0.5">Tautan <em>master_modul_id</em> pada plotting semester terkait akan dilepas (data jadwal & materi tidak ikut terhapus, namun tidak lagi terhubung ke katalog ini). Tetap lanjutkan?</p>'
+                        . '</div>';
+                }
+            @endphp
             <div class="bg-white rounded-2xl border border-slate-200/80 hover:border-brand-300 shadow-xs hover:shadow-md transition flex flex-col justify-between overflow-hidden relative group">
                 <!-- Top Color Strip -->
                 <div class="h-1.5 w-full" style="background-color: {{ $mm->warna ?: '#0284c7' }};"></div>
@@ -167,12 +186,22 @@
                             </a>
 
                             <form action="{{ route('admin.master-moduls.destroy', $mm) }}" method="POST"
-                                  onsubmit="return confirm('Hapus modul {{ $mm->nama }} ({{ $mm->kode }}) dari katalog master?');">
+                                  @if($isLinked)
+                                      data-confirm-title="Peringatan: Modul Katalog Tertaut!"
+                                      data-confirm-icon="warning"
+                                      data-confirm-btn="Ya, Tetap Hapus"
+                                      data-confirm-html="{{ $confirmHtml }}"
+                                  @else
+                                      data-confirm-title="Hapus Modul Katalog?"
+                                      data-confirm-btn="Ya, Hapus Modul"
+                                      data-confirm="Hapus modul '{{ addslashes($mm->nama) }}' ({{ addslashes($mm->kode) }}) dari katalog master?"
+                                  @endif
+                                  class="inline">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" 
                                         class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                                        title="Hapus Modul">
+                                        title="{{ $isLinked ? 'Hapus Modul (Tertaut ke tabel lain)' : 'Hapus Modul' }}">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </form>
@@ -218,6 +247,25 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($masterModuls as $index => $mm)
+                        @php
+                            $usage = $usageMap[$mm->id] ?? ['is_linked' => false, 'items' => [], 'modul_count' => 0];
+                            $isLinked = !empty($usage['is_linked']);
+                            $confirmHtml = null;
+                            if ($isLinked) {
+                                $listItems = '';
+                                foreach ($usage['items'] as $item) {
+                                    $listItems .= '<li class="flex items-center justify-between gap-2 py-1 border-b border-rose-100 last:border-b-0">'
+                                        . '<span class="text-slate-700 font-medium">' . e($item['table']) . '</span>'
+                                        . '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold text-[11px] shrink-0">' . (int) $item['count'] . ' ' . e($item['unit']) . '</span>'
+                                        . '</li>';
+                                }
+                                $confirmHtml = '<div class="text-left text-xs space-y-2.5 mt-1">'
+                                    . '<p class="text-slate-600">Modul katalog <strong>[' . e($mm->kode) . '] ' . e($mm->nama) . '</strong> sudah tertaut ke tabel lain. Menghapus modul katalog ini <strong>akan memengaruhi tautan data terkait</strong>:</p>'
+                                    . '<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px]">' . $listItems . '</ul>'
+                                    . '<p class="text-slate-500 text-[11px] pt-0.5">Tautan <em>master_modul_id</em> pada plotting semester terkait akan dilepas (data jadwal & materi tidak ikut terhapus, namun tidak lagi terhubung ke katalog ini). Tetap lanjutkan?</p>'
+                                    . '</div>';
+                            }
+                        @endphp
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="py-3.5 px-4">
                                 <input type="checkbox" x-show="isSelectMode" :value="{{ $mm->id }}" x-model="selectedIds"
@@ -262,12 +310,22 @@
                                         <i class="bi bi-pencil-square"></i>
                                     </a>
                                     <form action="{{ route('admin.master-moduls.destroy', $mm) }}" method="POST"
-                                          onsubmit="return confirm('Hapus modul {{ $mm->nama }} ({{ $mm->kode }}) dari katalog master?');">
+                                          @if($isLinked)
+                                              data-confirm-title="Peringatan: Modul Katalog Tertaut!"
+                                              data-confirm-icon="warning"
+                                              data-confirm-btn="Ya, Tetap Hapus"
+                                              data-confirm-html="{{ $confirmHtml }}"
+                                          @else
+                                              data-confirm-title="Hapus Modul Katalog?"
+                                              data-confirm-btn="Ya, Hapus Modul"
+                                              data-confirm="Hapus modul '{{ addslashes($mm->nama) }}' ({{ addslashes($mm->kode) }}) dari katalog master?"
+                                          @endif
+                                          class="inline">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" 
                                                 class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                                                title="Hapus Modul">
+                                                title="{{ $isLinked ? 'Hapus Modul (Tertaut ke tabel lain)' : 'Hapus Modul' }}">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -293,5 +351,74 @@
         </div>
     @endif
 </div>
+
+<script>
+    function masterModulApp(usageMap = {}) {
+        return {
+            viewMode: 'grid',
+            isSelectMode: false,
+            selectedIds: [],
+            usageMap: usageMap || {},
+
+            escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            },
+
+            confirmBulkDelete(e) {
+                e.preventDefault();
+                const form = e.target;
+                const count = this.selectedIds.length;
+                if (count === 0) {
+                    swalAlert('Pilih Modul Katalog', 'Silakan pilih setidaknya satu modul katalog untuk dihapus.', 'info');
+                    return false;
+                }
+
+                const linkedModuls = this.selectedIds
+                    .map(id => this.usageMap[id])
+                    .filter(u => u && u.is_linked);
+
+                if (linkedModuls.length > 0) {
+                    let rows = '';
+                    linkedModuls.forEach(u => {
+                        const summary = (u.items || [])
+                            .map(item => `${this.escapeHtml(item.table)}: <strong>${item.count} ${this.escapeHtml(item.unit)}</strong>`)
+                            .join(' &bull; ');
+                        rows += `<li class="py-1.5 border-b border-rose-100 last:border-b-0">`
+                            + `<div class="font-bold text-slate-800">[${this.escapeHtml(u.kode)}] ${this.escapeHtml(u.nama)}</div>`
+                            + `<div class="text-[11px] text-slate-600 mt-0.5">${summary}</div>`
+                            + `</li>`;
+                    });
+
+                    const html = `<div class="text-left text-xs space-y-2.5 mt-1">`
+                        + `<p class="text-slate-600">Sebanyak <strong>${linkedModuls.length} dari ${count}</strong> modul katalog yang dipilih sudah tertaut ke tabel lain. Menghapus data ini <strong>akan melepas tautan data terkait</strong>:</p>`
+                        + `<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 max-h-48 overflow-y-auto">${rows}</ul>`
+                        + `<p class="text-slate-500 text-[11px]">Data jadwal dan materi tidak ikut terhapus, namun tidak lagi terhubung ke katalog induknya.</p>`
+                        + `</div>`;
+
+                    swalConfirm(
+                        'Peringatan: Modul Katalog Tertaut!',
+                        '',
+                        () => { form.submit(); },
+                        { html, confirmText: 'Ya, Tetap Hapus', icon: 'warning' }
+                    );
+                    return false;
+                }
+
+                swalConfirm(
+                    'Hapus ' + count + ' Modul Katalog?',
+                    'Semua modul katalog yang dipilih akan dihapus permanen dari sistem.',
+                    () => { form.submit(); },
+                    { confirmText: 'Ya, Hapus Massal', icon: 'warning' }
+                );
+                return false;
+            }
+        };
+    }
+</script>
 @endsection
 

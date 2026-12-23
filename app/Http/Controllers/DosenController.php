@@ -46,7 +46,9 @@ class DosenController extends Controller implements HasMiddleware
             ->paginate(15)
             ->withQueryString();
 
-        return view('admin.dosens.index', compact('dosens', 'search'));
+        $usageMap = Dosen::buildUsageMap($dosens->getCollection());
+
+        return view('admin.dosens.index', compact('dosens', 'search', 'usageMap'));
     }
 
     /**

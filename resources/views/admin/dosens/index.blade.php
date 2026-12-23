@@ -7,7 +7,7 @@
 @endsection
 
 @section('content')
-<div class="space-y-6" x-data="dosenTableApp([{{ $dosens->pluck('id')->implode(',') }}])">
+<div class="space-y-6" x-data="dosenTableApp([{{ $dosens->pluck('id')->implode(',') }}], @js($usageMap))">
     <!-- Header Halaman -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -129,6 +129,32 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($dosens as $dosen)
+                        @php
+                            $usage = $usageMap[$dosen->id] ?? ['is_linked' => false, 'items' => [], 'modul_pj_count' => 0, 'jadwal_pengampu_utama_count' => 0, 'jadwal_pengajar_count' => 0, 'jadwal_pj_count' => 0, 'mata_kuliah_count' => 0, 'jadwal_trash_count' => 0];
+                            $isLinked = !empty($usage['is_linked']);
+                            $confirmHtml = null;
+                            if ($isLinked) {
+                                $listItems = '';
+                                foreach ($usage['items'] as $item) {
+                                    $listItems .= '<li class="flex items-center justify-between gap-2 py-1 border-b border-rose-100 last:border-b-0">'
+                                        . '<span class="text-slate-700 font-medium">' . e($item['table']) . '</span>'
+                                        . '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-bold text-[11px] shrink-0">' . (int) $item['count'] . ' ' . e($item['unit']) . '</span>'
+                                        . '</li>';
+                                }
+                                $blockedNote = '';
+                                if (($usage['jadwal_pengampu_utama_count'] ?? 0) > 0) {
+                                    $blockedNote = '<div class="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] text-left">'
+                                        . '<strong>Catatan:</strong> Dosen ini masih menjadi pengajar utama pada <strong>' . (int) $usage['jadwal_pengampu_utama_count'] . '</strong> jadwal aktif. Sistem akan menolak penghapusan sampai jadwal tersebut dialihkan atau dihapus terlebih dahulu.'
+                                        . '</div>';
+                                }
+                                $confirmHtml = '<div class="text-left text-xs space-y-2.5 mt-1">'
+                                    . '<p class="text-slate-600">Data dosen <strong>[' . e($dosen->kode) . '] ' . e($dosen->nama) . '</strong> sudah tertaut ke tabel lain. Menghapus data ini <strong>akan memengaruhi tabel terkait</strong> berikut:</p>'
+                                    . '<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px]">' . $listItems . '</ul>'
+                                    . $blockedNote
+                                    . '<p class="text-slate-500 text-[11px] pt-0.5">Apakah Anda yakin tetap ingin melanjutkan penghapusan?</p>'
+                                    . '</div>';
+                            }
+                        @endphp
                         <tr class="hover:bg-slate-50/60 transition" :class="selectedIds.includes({{ $dosen->id }}) ? 'bg-brand-50/30' : ''">
                             <!-- Checkbox Item (Hanya Tampil saat Mode Pilih Aktif) -->
                             <td x-show="isSelectMode" x-cloak class="px-4 py-4 text-center transition">
@@ -155,11 +181,18 @@
                                 <div class="font-bold text-slate-900 text-sm">
                                     {{ $dosen->nama }}
                                 </div>
-                                @if($dosen->modul_koordinator_count > 0)
-                                    <span class="inline-block mt-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.2 rounded-full">
-                                        PJ {{ $dosen->modul_koordinator_count }} Modul
-                                    </span>
-                                @endif
+                                <div class="flex items-center flex-wrap gap-1 mt-0.5">
+                                    @if(($usage['modul_pj_count'] ?? 0) > 0)
+                                        <span class="inline-block text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.2 rounded-full">
+                                            PJ {{ $usage['modul_pj_count'] }} Modul
+                                        </span>
+                                    @endif
+                                    @if(($usage['mata_kuliah_count'] ?? 0) > 0)
+                                        <span class="inline-block text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.2 rounded-full">
+                                            {{ $usage['mata_kuliah_count'] }} Materi
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
 
                             <!-- NIP & Email -->
@@ -191,10 +224,19 @@
                                     </a>
 
                                     <form action="{{ route('admin.dosens.destroy', $dosen->id) }}" method="POST"
-                                          data-confirm="Apakah Anda yakin ingin menghapus data dosen '{{ addslashes($dosen->nama) }}'?" class="inline">
+                                          @if($isLinked)
+                                              data-confirm-title="Peringatan: Data Dosen Tertaut!"
+                                              data-confirm-icon="warning"
+                                              data-confirm-btn="Ya, Tetap Hapus"
+                                              data-confirm-html="{{ $confirmHtml }}"
+                                          @else
+                                              data-confirm="Apakah Anda yakin ingin menghapus data dosen '{{ addslashes($dosen->nama) }}'?"
+                                          @endif
+                                          class="inline">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" title="Hapus Dosen"
+                                        <button type="submit"
+                                                title="{{ $isLinked ? 'Hapus Dosen (Tertaut ke tabel lain)' : 'Hapus Dosen' }}"
                                                 class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
                                             <i class="bi bi-trash text-base"></i>
                                         </button>
@@ -308,13 +350,22 @@
 </div>
 
 <script>
-    function dosenTableApp(pageIds) {
+    function dosenTableApp(pageIds, usageMap = {}) {
         return {
             showImportModal: false,
             isImporting: false,
             isSelectMode: false,
             allPageIds: pageIds,
+            usageMap: usageMap || {},
             selectedIds: [],
+            escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            },
             toggleSelectMode() {
                 this.isSelectMode = !this.isSelectMode;
                 if (!this.isSelectMode) {
@@ -338,6 +389,37 @@
                     return false;
                 }
                 const form = event.target;
+                const linkedDosens = this.selectedIds
+                    .map(id => this.usageMap[id])
+                    .filter(u => u && u.is_linked);
+
+                if (linkedDosens.length > 0) {
+                    let rows = '';
+                    linkedDosens.forEach(u => {
+                        const summary = (u.items || [])
+                            .map(item => `${this.escapeHtml(item.table)}: <strong>${item.count} ${this.escapeHtml(item.unit)}</strong>`)
+                            .join(' &bull; ');
+                        rows += `<li class="py-1.5 border-b border-rose-100 last:border-b-0">`
+                            + `<div class="font-bold text-slate-800">[${this.escapeHtml(u.kode)}] ${this.escapeHtml(u.nama)}</div>`
+                            + `<div class="text-[11px] text-slate-600 mt-0.5">${summary}</div>`
+                            + `</li>`;
+                    });
+
+                    const html = `<div class="text-left text-xs space-y-2.5 mt-1">`
+                        + `<p class="text-slate-600">Sebanyak <strong>${linkedDosens.length} dari ${this.selectedIds.length}</strong> dosen yang dipilih sudah tertaut ke tabel lain. Menghapus data ini <strong>akan memengaruhi tabel terkait</strong>:</p>`
+                        + `<ul class="p-2.5 rounded-xl bg-rose-50/80 border border-rose-200 max-h-48 overflow-y-auto">${rows}</ul>`
+                        + `<p class="text-slate-500 text-[11px]">Dosen yang masih memiliki jadwal aktif tidak akan dihapus oleh sistem sampai jadwalnya dialihkan.</p>`
+                        + `</div>`;
+
+                    swalConfirm(
+                        'Peringatan: Data Dosen Tertaut!',
+                        '',
+                        () => { form.submit(); },
+                        { html, confirmText: 'Ya, Tetap Hapus', icon: 'warning' }
+                    );
+                    return false;
+                }
+
                 swalConfirm(
                     'Konfirmasi Hapus Massal',
                     `Apakah Anda yakin ingin menghapus ${this.selectedIds.length} data dosen yang dipilih? Tindakan ini tidak dapat dibatalkan.`,

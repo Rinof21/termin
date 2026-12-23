@@ -114,10 +114,12 @@ class ModulController extends Controller implements HasMiddleware
             })
             ->get(['id', 'master_modul_id', 'kode', 'nama', 'tipe_semester', 'termin', 'tahun_ajaran']);
 
+        $usageMap = Modul::buildUsageMap($moduls->getCollection());
+
         return view('admin.moduls.index', compact(
             'moduls', 'search', 'activeSemester', 'tipeFilter', 'counts',
             'daftarTahunAjaran', 'tahunAjaranFilter', 'activeTahunAjaran',
-            'masterModuls', 'existingModulsInYear'
+            'masterModuls', 'existingModulsInYear', 'usageMap'
         ));
     }
 
