@@ -209,13 +209,23 @@
     <!-- Header Halaman & Aksi Cepat -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
                 <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Jadwal Termin S1 Kedokteran</h1>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ ($activeSemester ?? 'Ganjil') === 'Ganjil' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
-                    Semester {{ $activeSemester ?? 'Ganjil' }} (Aktif)
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
+                      :class="filterSemester === 'Semua'
+                          ? 'bg-slate-100 text-slate-700 border-slate-300'
+                          : (filterSemester === 'Ganjil' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200')"
+                      x-text="filterSemester === 'Semua'
+                          ? 'Semua (Ganjil & Genap)'
+                          : ('Semester ' + filterSemester + (filterSemester === '{{ $activeSemester ?? 'Ganjil' }}' ? ' (Aktif)' : ''))">
+                    {{ ($semesterFilter ?? 'Semua') === 'Semua' ? 'Semua (Ganjil & Genap)' : 'Semester ' . $semesterFilter . ($semesterFilter === ($activeSemester ?? 'Ganjil') ? ' (Aktif)' : '') }}
                 </span>
             </div>
-            <p class="text-sm text-slate-500 mt-0.5">Menampilkan jadwal kuliah untuk modul <strong>Semester {{ $activeSemester ?? 'Ganjil' }}</strong>. Klik kegiatan di kalender untuk rincian lengkap.</p>
+            <p class="text-sm text-slate-500 mt-0.5">
+                Menampilkan jadwal kuliah untuk modul
+                <strong x-text="filterSemester === 'Semua' ? 'Semester Ganjil & Genap' : ('Semester ' + filterSemester)">{{ ($semesterFilter ?? 'Semua') === 'Semua' ? 'Semester Ganjil & Genap' : 'Semester ' . $semesterFilter }}</strong>.
+                Klik kegiatan di kalender untuk rincian lengkap.
+            </p>
         </div>
         <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto max-w-full pb-1 sm:pb-0 no-scrollbar touch-scroll">
             <!-- 3 Mode Tampilan: Kalender (Aktif), Matriks, Tabel -->
@@ -299,7 +309,7 @@
                     </span>
                     <div class="flex items-center gap-2">
                         <button type="button" 
-                                x-show="filterModul || filterDosen || filterKelompok || dosenSearchQuery" 
+                                x-show="filterSemester !== 'Semua' || filterModul || filterDosen || filterKelompok || dosenSearchQuery" 
                                 @click="resetAllFilters()"
                                 class="text-[11px] font-semibold text-brand-600 hover:text-brand-800 transition">
                             Reset Filter
@@ -314,6 +324,17 @@
                 </div>
 
                 <div class="space-y-3">
+                    <!-- Filter Semester -->
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Semester</label>
+                        <select x-model="filterSemester" @change="onSemesterFilterChange()"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                            <option value="Semua">Semua (Ganjil &amp; Genap)</option>
+                            <option value="Ganjil">Semester Ganjil {{ ($activeSemester ?? '') === 'Ganjil' ? '(Aktif)' : '' }}</option>
+                            <option value="Genap">Semester Genap {{ ($activeSemester ?? '') === 'Genap' ? '(Aktif)' : '' }}</option>
+                        </select>
+                    </div>
+
                     <!-- Filter Modul -->
                     <div>
                         <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Pilih Modul</label>
@@ -639,6 +660,7 @@
     function calendarApp() {
         return {
             showRightPanel: localStorage.getItem('termin_calendar_right_panel') !== 'false',
+            filterSemester: '{{ $semesterFilter ?? "Semua" }}',
             filterModul: '',
             filterDosen: '',
             filterKelompok: '',
@@ -722,12 +744,40 @@
             },
 
             resetAllFilters() {
+                this.filterSemester = 'Semua';
                 this.filterModul = '';
                 this.filterDosen = '';
                 this.filterKelompok = '';
                 this.dosenSearchQuery = '';
                 this.isDosenDropdownOpen = false;
+                this.refreshModulesForCurrentDate();
                 this.refetchCalendar();
+            },
+
+            onSemesterFilterChange() {
+                this.filterModul = '';
+                this.refreshModulesForCurrentDate();
+                this.refetchCalendar();
+            },
+
+            refreshModulesForCurrentDate() {
+                const queryDate = this.currentViewedDate || '{{ $tanggal ?? date("Y-m-d") }}';
+                const semParam = encodeURIComponent(this.filterSemester || 'Semua');
+                fetch('{{ route("admin.jadwals.modules-for-date") }}?date=' + queryDate + '&semester=' + semParam)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data && data.moduls) {
+                            this.modulsList = data.moduls;
+                            if (this.filterModul && !data.moduls.some(m => String(m.id) === String(this.filterModul))) {
+                                this.filterModul = '';
+                            }
+                        }
+                        if (data && data.tahun_ajaran) this.currentTahunAjaran = data.tahun_ajaran;
+                        if (data && data.termin_nama) this.currentTerminNama = data.termin_nama;
+                        if (data && data.termin_id) this.currentTerminId = data.termin_id;
+                        if (data && data.daftar_minggu) this.currentDaftarMinggu = data.daftar_minggu;
+                    })
+                    .catch(err => console.error('Error refreshing modules:', err));
             },
 
             toggleRightPanel() {
@@ -751,7 +801,7 @@
                 this.activeWeekTab = 'month';
                 if (this.calendar) {
                     this.calendar.changeView('dayGridMonth');
-                    this.calendar.gotoDate('{{ $activeTermin ? $activeTermin->tanggal_mulai->format("Y-m-d") : "2026-11-02" }}');
+                    this.calendar.gotoDate(this.currentViewedDate || '{{ $tanggal ?? date("Y-m-d") }}');
                 }
             },
 
@@ -770,7 +820,7 @@
                 this.calendar = new FullCalendar.Calendar(calendarEl, {
                     locale: 'id',
                     initialView: 'dayGridMonth',
-                    initialDate: '{{ $activeTermin ? $activeTermin->tanggal_mulai->format("Y-m-d") : "2026-11-02" }}',
+                    initialDate: '{{ $tanggal ?? date("Y-m-d") }}',
                     height: 'auto',
                     expandRows: false,
                     headerToolbar: {
@@ -878,7 +928,8 @@
 
                         if (self.currentViewedMonth !== periodKey) {
                             self.currentViewedMonth = periodKey;
-                            fetch('{{ route("admin.jadwals.modules-for-date") }}?date=' + queryDate)
+                            const semParam = encodeURIComponent(self.filterSemester || 'Semua');
+                            fetch('{{ route("admin.jadwals.modules-for-date") }}?date=' + queryDate + '&semester=' + semParam)
                                 .then(res => res.json())
                                 .then(data => {
                                     if (data) {
@@ -900,6 +951,8 @@
                                         }
                                         if (data.daftar_minggu && data.daftar_minggu.length > 0) {
                                             self.currentDaftarMinggu = data.daftar_minggu;
+                                        } else if (data.termin_id === null) {
+                                            self.currentDaftarMinggu = [];
                                         }
 
                                         // Beritahu widget header atas agar teks T.A., Semester & Termin di pojok kanan atas ikut berganti
@@ -925,6 +978,7 @@
                         const url = new URL('{{ route("admin.jadwals.events") }}', window.location.origin);
                         url.searchParams.append('start', fetchInfo.startStr);
                         url.searchParams.append('end', fetchInfo.endStr);
+                        url.searchParams.append('semester', self.filterSemester || 'Semua');
                         if (self.filterModul) url.searchParams.append('modul_id', self.filterModul);
                         if (self.filterDosen) url.searchParams.append('dosen_id', self.filterDosen);
                         if (self.filterKelompok) url.searchParams.append('kelompok', self.filterKelompok);

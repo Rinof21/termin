@@ -1069,6 +1069,68 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+
+        $response = $this->actingAs($admin)->get('/dashboard');
+        $response->assertStatus(200);
+        $response->assertSee('Semua (Ganjil &amp; Genap)', false);
+        $this->assertEquals('Semua', $response->viewData('semesterFilter'));
+        $this->assertEquals(\Carbon\Carbon::today()->format('Y-m-d'), $response->viewData('tanggal'));
+
+        $modulGanjil = Modul::create([
+            'kode' => 'ADM-GNJ',
+            'nama' => 'Modul Uji Admin Ganjil',
+            'warna' => '#2563eb',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+        ]);
+        $modulGenap = Modul::create([
+            'kode' => 'ADM-GNP',
+            'nama' => 'Modul Uji Admin Genap',
+            'warna' => '#16a34a',
+            'tipe_semester' => 'Genap',
+            'tahun_ajaran' => '2026/2027',
+        ]);
+
+        $jadwalGanjil = Jadwal::create([
+            'modul_id' => $modulGanjil->id,
+            'nama_kuliah' => 'Uji Admin Ganjil Des',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-12-30',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+        ]);
+        $jadwalGenap = Jadwal::create([
+            'modul_id' => $modulGenap->id,
+            'nama_kuliah' => 'Uji Admin Genap Jan',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2027-01-12',
+            'jam_mulai' => '09:10',
+            'jam_selesai' => '10:00',
+        ]);
+
+        try {
+            $resAll = $this->actingAs($admin)->getJson('/admin/jadwals/events?start=2026-12-28&end=2027-02-07&semester=Semua');
+            $resAll->assertStatus(200);
+            $titlesAll = collect($resAll->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertTrue($titlesAll->contains('Uji Admin Ganjil Des'));
+            $this->assertTrue($titlesAll->contains('Uji Admin Genap Jan'));
+
+            $resGenap = $this->actingAs($admin)->getJson('/admin/jadwals/events?start=2026-12-28&end=2027-02-07&semester=Genap');
+            $resGenap->assertStatus(200);
+            $titlesGenap = collect($resGenap->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertFalse($titlesGenap->contains('Uji Admin Ganjil Des'));
+            $this->assertTrue($titlesGenap->contains('Uji Admin Genap Jan'));
+        } finally {
+            $jadwalGanjil->forceDelete();
+            $jadwalGenap->forceDelete();
+            $modulGanjil->delete();
+            $modulGenap->delete();
+        }
+    }
+
     public function test_pj_modul_multiple_and_separation_from_pengampu(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();

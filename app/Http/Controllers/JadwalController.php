@@ -34,35 +34,49 @@ class JadwalController extends Controller implements HasMiddleware
      */
     public function index(Request $request)
     {
-        $tanggal = $request->query('tanggal');
-        $activeTermin = AcademicContext::getActiveTermin();
-        if (!$tanggal && $activeTermin && $activeTermin->tanggal_mulai) {
-            $tanggal = $activeTermin->tanggal_mulai->format('Y-m-d');
-        } elseif (!$tanggal) {
-            $tanggal = date('Y-m-d');
-        }
+        $todayStr = Carbon::today()->format('Y-m-d');
+        $tanggal = $request->query('tanggal') ?: $todayStr;
 
         $activeSemester = AcademicContext::getActiveSemester();
+        $semesterFilter = $request->query('semester', 'Semua');
+        if (!in_array($semesterFilter, ['Semua', 'Ganjil', 'Genap'], true)) {
+            $semesterFilter = 'Semua';
+        }
+
+        $activeTermin = AcademicContext::getActiveTermin();
         $activeTahunAjaran = AcademicContext::getTahunAjaranForDate($tanggal) ?: AcademicContext::getActiveTahunAjaran();
-        $targetTermin = AcademicContext::getTerminForDate($tanggal, $activeSemester, $activeTahunAjaran) ?: $activeTermin;
+        $targetTermin = AcademicContext::getTerminForDate($tanggal, $semesterFilter, $activeTahunAjaran) ?: $activeTermin;
+        $daftarMinggu = $targetTermin ? $targetTermin->daftar_minggu : [];
 
         // Modul yang tampil disesuaikan dengan tahun ajaran, semester, dan termin pada tanggal berjalan
-        $moduls = AcademicContext::getModulsForDate($tanggal, $activeSemester, $targetTermin);
+        $moduls = AcademicContext::getModulsForDate($tanggal, $semesterFilter, $targetTermin);
         $dosens = Dosen::orderBy('nama')->get();
-        $kelompoks = Jadwal::whereHas('modul', function ($q) use ($activeSemester, $activeTahunAjaran) {
-                $q->where('tipe_semester', $activeSemester);
-                if ($activeTahunAjaran) {
-                    $q->where(function ($mq) use ($activeTahunAjaran) {
-                        $mq->where('tahun_ajaran', $activeTahunAjaran)->orWhereNull('tahun_ajaran');
-                    });
-                }
+        $kelompoks = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter, $activeTahunAjaran) {
+                $query->whereHas('modul', function ($q) use ($semesterFilter, $activeTahunAjaran) {
+                    $q->where('tipe_semester', $semesterFilter);
+                    if ($activeTahunAjaran) {
+                        $q->where(function ($mq) use ($activeTahunAjaran) {
+                            $mq->where('tahun_ajaran', $activeTahunAjaran)->orWhereNull('tahun_ajaran');
+                        });
+                    }
+                });
             })
             ->whereNotNull('kelompok')
             ->distinct()
             ->pluck('kelompok')
             ->all();
 
-        return view('admin.jadwals.calendar', compact('moduls', 'dosens', 'kelompoks', 'activeSemester', 'activeTahunAjaran', 'tanggal'));
+        return view('admin.jadwals.calendar', compact(
+            'moduls',
+            'dosens',
+            'kelompoks',
+            'activeSemester',
+            'semesterFilter',
+            'activeTahunAjaran',
+            'activeTermin',
+            'daftarMinggu',
+            'tanggal'
+        ));
     }
 
     /**
@@ -513,6 +527,13 @@ class JadwalController extends Controller implements HasMiddleware
     public function events(Request $request)
     {
         $activeSemester = AcademicContext::getActiveSemester();
+        $semesterParam = $request->query('semester');
+        if ($semesterParam !== null && $semesterParam !== '') {
+            $semesterFilter = in_array($semesterParam, ['Semua', 'Ganjil', 'Genap'], true) ? $semesterParam : 'Semua';
+        } else {
+            // Pertahankan perilaku default API (terfilter semester aktif) jika param semester tidak dikirim
+            $semesterFilter = $activeSemester;
+        }
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $kelompok = $request->query('kelompok');
@@ -529,10 +550,11 @@ class JadwalController extends Controller implements HasMiddleware
             ->when($end, function ($q, $end) {
                 return $q->whereDate('tanggal', '<=', substr($end, 0, 10));
             })
-            ->when(!$modulId, function ($query) use ($activeSemester, $tahunAjaran) {
-                return $query->whereHas('modul', function ($q) use ($activeSemester, $tahunAjaran) {
-                    $q->where('tipe_semester', $activeSemester);
-                    if ($tahunAjaran) {
+            ->when(!$modulId && $semesterFilter !== 'Semua', function ($query) use ($semesterFilter, $tahunAjaran, $semesterParam) {
+                return $query->whereHas('modul', function ($q) use ($semesterFilter, $tahunAjaran, $semesterParam) {
+                    $q->where('tipe_semester', $semesterFilter);
+                    // Jika param semester eksplisit dikirim, jangan memotong lintas tahun ajaran saat kalender digeser
+                    if (!$semesterParam && $tahunAjaran) {
                         $q->where(function ($mq) use ($tahunAjaran) {
                             $mq->where('tahun_ajaran', $tahunAjaran)->orWhereNull('tahun_ajaran');
                         });
@@ -641,19 +663,26 @@ class JadwalController extends Controller implements HasMiddleware
         $semester = $request->query('semester');
 
         $tahunAjaran = AcademicContext::getTahunAjaranForDate($date) ?: AcademicContext::getActiveTahunAjaran();
-        $tipeSemester = $semester ?: (AcademicContext::getSemesterTipeForDate($date) ?: AcademicContext::getActiveSemester());
-
-        // Cari Termin yang mencakup tanggal ini dan semester terpilih
-        $termin = AcademicContext::getTerminForDate($date, $tipeSemester, $tahunAjaran);
+        if ($semester === 'Semua') {
+            $termin = AcademicContext::getTerminForDate($date, 'Semua', $tahunAjaran);
+            $tipeSemester = $termin && $termin->tipe_semester ? $termin->tipe_semester : 'Semua';
+        } else {
+            $tipeSemester = $semester ?: (AcademicContext::getSemesterTipeForDate($date) ?: AcademicContext::getActiveSemester());
+            $termin = AcademicContext::getTerminForDate($date, $tipeSemester, $tahunAjaran);
+        }
 
         $moduls = AcademicContext::getModulsForDate($date, $tipeSemester, $termin);
 
         $daftarMinggu = $termin ? $termin->daftar_minggu : [];
 
-        $semObj = Semester::where('tahun_ajaran', $tahunAjaran)
-            ->where('tipe', $tipeSemester)
-            ->first();
-        $tahunSemester = $semObj ? $semObj->kode : ($termin && $termin->tahun_semester ? $termin->tahun_semester : (substr($tahunAjaran, 0, 4) . ($tipeSemester === 'Genap' ? '.2' : '.1')));
+        $semObj = $tipeSemester !== 'Semua'
+            ? Semester::where('tahun_ajaran', $tahunAjaran)->where('tipe', $tipeSemester)->first()
+            : null;
+        $tahunSemester = $semObj
+            ? $semObj->kode
+            : ($termin && $termin->tahun_semester
+                ? $termin->tahun_semester
+                : ($tipeSemester === 'Semua' ? '' : (substr($tahunAjaran, 0, 4) . ($tipeSemester === 'Genap' ? '.2' : '.1'))));
 
         return response()->json([
             'date' => $date,
@@ -661,8 +690,8 @@ class JadwalController extends Controller implements HasMiddleware
             'tahun_semester' => $tahunSemester,
             'tipe_semester' => $tipeSemester,
             'termin_id' => $termin ? $termin->id : null,
-            'termin_nama' => $termin ? $termin->nama : 'Termin',
-            'termin_nomor' => $termin ? $termin->nomor : 4,
+            'termin_nama' => $termin ? $termin->nama : ($tipeSemester === 'Semua' ? 'Di Luar Periode Termin' : 'Termin'),
+            'termin_nomor' => $termin ? $termin->nomor : null,
             'daftar_minggu' => $daftarMinggu,
             'moduls' => $moduls->map(function ($m) {
                 return [

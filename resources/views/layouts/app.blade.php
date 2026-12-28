@@ -292,7 +292,7 @@
                             <span class="hidden sm:inline font-bold text-slate-800" x-text="'T.A. ' + ta">T.A. {{ $activeTahunAjaran ?? '2026/2027' }}</span>
                             <span class="hidden sm:inline text-slate-300 font-normal">|</span>
                             <span class="font-mono font-extrabold text-brand-700 bg-white px-1.5 py-0.5 rounded border border-slate-200/80 shadow-2xs shrink-0" x-text="ts">{{ $activeTahunSemester ?? '2026.1' }}</span>
-                            <span class="hidden md:inline" x-text="'Sem. ' + sem">Sem. {{ $activeSemester ?? 'Ganjil' }}</span>
+                            <span class="hidden md:inline" x-text="sem === 'Semua' ? 'Semua Sem.' : ('Sem. ' + sem)">Sem. {{ $activeSemester ?? 'Ganjil' }}</span>
                             <span class="hidden md:inline text-slate-300 font-normal">|</span>
                             <span class="font-bold text-slate-800 truncate" x-text="termin">{{ $activeTermin ? $activeTermin->nama : 'Termin' }}</span>
                             
