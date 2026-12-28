@@ -447,7 +447,14 @@
                             <!-- Tab Minggu (Minggu 1 s/d Minggu 6) -->
                             <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
                                 @foreach($daftarMinggu as $m)
-                                    <a href="{{ route('home', array_merge(request()->except('tanggal'), ['view' => 'matrix', 'minggu' => $m['nomor']])) }}" 
+                                    @php
+                                        $weekLinkParams = array_merge(
+                                            request()->except(['tanggal', 'termin_id']),
+                                            ['view' => 'matrix', 'semester' => $semesterFilter, 'minggu' => $m['nomor']],
+                                            $currentTermin ? ['termin_id' => $currentTermin->id] : ['tanggal' => $m['tanggal_mulai']]
+                                        );
+                                    @endphp
+                                    <a href="{{ route('home', $weekLinkParams) }}" 
                                        class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition flex flex-col items-center leading-tight {{ $mingguNomor == $m['nomor'] ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200' }}">
                                         <span>{{ $m['label'] }}</span>
                                         <span class="text-[9px] font-normal {{ $mingguNomor == $m['nomor'] ? 'text-emerald-100' : 'text-slate-400' }}">
@@ -463,7 +470,14 @@
                             <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 flex-wrap sm:flex-nowrap">
                                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 shrink-0">HARI:</span>
                                 @foreach($days as $d)
-                                    <a href="{{ route('home', array_merge(request()->except('tanggal'), ['view' => 'matrix', 'hari' => $d['slug']])) }}" 
+                                    @php
+                                        $dayLinkParams = array_merge(
+                                            request()->except(['tanggal', 'termin_id']),
+                                            ['view' => 'matrix', 'semester' => $semesterFilter, 'minggu' => $mingguNomor, 'hari' => $d['slug']],
+                                            $currentTermin ? ['termin_id' => $currentTermin->id] : ['tanggal' => $d['date']]
+                                        );
+                                    @endphp
+                                    <a href="{{ route('home', $dayLinkParams) }}" 
                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition relative {{ $selectedDay['slug'] === $d['slug'] ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
                                         <span>{{ $d['nama'] }}</span>
                                         <span class="text-[10px] opacity-75 font-normal">({{ $d['short_date'] }})</span>
@@ -494,6 +508,11 @@
                             <div class="flex items-center gap-3 shrink-0">
                                 <form method="GET" action="{{ route('home') }}" class="flex items-center gap-2">
                                     <input type="hidden" name="view" value="matrix">
+                                    @if($currentTermin)
+                                        <input type="hidden" name="termin_id" value="{{ $currentTermin->id }}">
+                                    @else
+                                        <input type="hidden" name="tanggal" value="{{ $selectedDate }}">
+                                    @endif
                                     <input type="hidden" name="semester" value="{{ $semesterFilter }}">
                                     <input type="hidden" name="minggu" value="{{ $mingguNomor }}">
                                     <input type="hidden" name="hari" value="{{ $selectedDay['slug'] }}">
@@ -527,7 +546,14 @@
                             @endphp
                             <div>
                                 @if($prevIndex !== null)
-                                    <a href="{{ route('home', array_merge(request()->except('tanggal'), ['view' => 'matrix', 'hari' => $days[$prevIndex]['slug']])) }}" 
+                                    @php
+                                        $prevDayParams = array_merge(
+                                            request()->except(['tanggal', 'termin_id']),
+                                            ['view' => 'matrix', 'semester' => $semesterFilter, 'minggu' => $mingguNomor, 'hari' => $days[$prevIndex]['slug']],
+                                            $currentTermin ? ['termin_id' => $currentTermin->id] : ['tanggal' => $days[$prevIndex]['date']]
+                                        );
+                                    @endphp
+                                    <a href="{{ route('home', $prevDayParams) }}" 
                                        class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-2xs no-print">
                                         <i class="bi bi-chevron-left"></i>
                                         <span>{{ $days[$prevIndex]['nama'] }}</span>
@@ -552,7 +578,14 @@
 
                             <div>
                                 @if($nextIndex !== null)
-                                    <a href="{{ route('home', array_merge(request()->except('tanggal'), ['view' => 'matrix', 'hari' => $days[$nextIndex]['slug']])) }}" 
+                                    @php
+                                        $nextDayParams = array_merge(
+                                            request()->except(['tanggal', 'termin_id']),
+                                            ['view' => 'matrix', 'semester' => $semesterFilter, 'minggu' => $mingguNomor, 'hari' => $days[$nextIndex]['slug']],
+                                            $currentTermin ? ['termin_id' => $currentTermin->id] : ['tanggal' => $days[$nextIndex]['date']]
+                                        );
+                                    @endphp
+                                    <a href="{{ route('home', $nextDayParams) }}" 
                                        class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition shadow-2xs no-print">
                                         <span>{{ $days[$nextIndex]['nama'] }}</span>
                                         <i class="bi bi-chevron-right"></i>
@@ -736,7 +769,14 @@
                                 <i class="bi bi-file-earmark-spreadsheet text-emerald-600 text-base mr-2"></i>
                                 <span class="text-xs font-bold text-slate-500 mr-2 uppercase">Tab Minggu:</span>
                                 @foreach($daftarMinggu as $m)
-                                    <a href="{{ route('home', array_merge(request()->query(), ['view' => 'matrix', 'minggu' => $m['nomor']])) }}" 
+                                    @php
+                                        $footerWeekParams = array_merge(
+                                            request()->except(['tanggal', 'termin_id']),
+                                            ['view' => 'matrix', 'semester' => $semesterFilter, 'minggu' => $m['nomor']],
+                                            $currentTermin ? ['termin_id' => $currentTermin->id] : ['tanggal' => $m['tanggal_mulai']]
+                                        );
+                                    @endphp
+                                    <a href="{{ route('home', $footerWeekParams) }}" 
                                        class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 {{ $mingguNomor == $m['nomor'] ? 'bg-white text-emerald-800 border border-emerald-300 shadow-xs ring-1 ring-emerald-400/40' : 'text-slate-600 hover:bg-slate-200/80' }}">
                                         <span>{{ $m['label'] }}</span>
                                         @if($mingguNomor == $m['nomor'])

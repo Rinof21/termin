@@ -1069,6 +1069,33 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_public_matrix_day_and_week_links_preserve_termin(): void
+    {
+        $terminJan = Termin::where('tipe_semester', 'Genap')
+            ->whereDate('tanggal_mulai', '<=', '2027-01-04')
+            ->whereDate('tanggal_selesai', '>=', '2027-01-04')
+            ->first();
+        $this->assertNotNull($terminJan);
+
+        $resSenin = $this->get('/?view=matrix&tanggal=2027-01-04&semester=Semua');
+        $resSenin->assertStatus(200);
+        $this->assertEquals($terminJan->id, $resSenin->viewData('currentTermin')->id);
+        $resSenin->assertSee('termin_id=' . $terminJan->id, false);
+        $resSenin->assertSee('hari=selasa', false);
+
+        // Klik tombol Selasa (05 Jan) dengan parameter termin_id yang dihasilkan link
+        $resSelasa = $this->get('/?view=matrix&termin_id=' . $terminJan->id . '&semester=Semua&minggu=1&hari=selasa');
+        $resSelasa->assertStatus(200);
+        $this->assertEquals('2027-01-05', $resSelasa->viewData('selectedDate'));
+        $this->assertEquals($terminJan->id, $resSelasa->viewData('currentTermin')->id);
+
+        // Klik tab Minggu 2 tetap berada di Termin 1 Genap (bukan lompat ke November)
+        $resMinggu2 = $this->get('/?view=matrix&termin_id=' . $terminJan->id . '&semester=Semua&minggu=2');
+        $resMinggu2->assertStatus(200);
+        $this->assertEquals(2, $resMinggu2->viewData('mingguNomor'));
+        $this->assertEquals('2027-01-11', $resMinggu2->viewData('selectedDate'));
+    }
+
     public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();
