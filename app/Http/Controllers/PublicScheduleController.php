@@ -23,23 +23,39 @@ class PublicScheduleController extends Controller
         app()->setLocale('id');
 
         $activeSemester = Setting::getActiveSemester();
-        $semesterFilter = $request->query('semester', $activeSemester);
+        $semesterFilter = $request->query('semester', 'Semua');
+        if (!in_array($semesterFilter, ['Semua', 'Ganjil', 'Genap'], true)) {
+            $semesterFilter = 'Semua';
+        }
         $currentView = $request->query('view', 'calendar'); // 'calendar' (default homepage) atau 'matrix'
         $terminId = $request->query('termin_id');
         // Default tercentang: Pisah kolom per kelompok A.1 / A.2
         $splitKelompok = $request->boolean('split_kelompok', true);
 
+        $today = Carbon::today();
+        $todayDateStr = $today->format('Y-m-d');
+
         // Ambil Termin yang sesuai
         if ($terminId) {
             $currentTermin = Termin::find($terminId);
         } else {
-            $currentTermin = Termin::where('tipe_semester', $semesterFilter)
-                ->where('is_aktif', true)
+            $terminQuery = Termin::query();
+            if ($semesterFilter !== 'Semua') {
+                $terminQuery->where('tipe_semester', $semesterFilter);
+            }
+            $currentTermin = (clone $terminQuery)
+                ->whereDate('tanggal_mulai', '<=', $todayDateStr)
+                ->whereDate('tanggal_selesai', '>=', $todayDateStr)
+                ->orderByDesc('is_aktif')
                 ->first()
-                ?: Termin::where('tipe_semester', $semesterFilter)->first();
+                ?: (clone $terminQuery)->where('is_aktif', true)->first()
+                ?: (clone $terminQuery)->orderByDesc('tanggal_mulai')->first();
         }
 
-        $termins = Termin::where('tipe_semester', $semesterFilter)->orderBy('nomor')->get();
+        $termins = Termin::when($semesterFilter !== 'Semua', fn ($q) => $q->where('tipe_semester', $semesterFilter))
+            ->orderBy('tahun_ajaran', 'desc')
+            ->orderBy('nomor')
+            ->get();
         $allTerminsList = Termin::orderBy('tanggal_mulai')->get();
         $allSemestersList = Semester::orderBy('tanggal_mulai')->get();
 
@@ -61,9 +77,6 @@ class PublicScheduleController extends Controller
         }
 
         // --- DETEKSI TANGGAL HARI INI (TODAY) SECARA OTOMATIS ---
-        $today = Carbon::today();
-        $todayDateStr = $today->format('Y-m-d');
-
         $daySlugMap = [
             Carbon::MONDAY => 'senin',
             Carbon::TUESDAY => 'selasa',
@@ -107,9 +120,10 @@ class PublicScheduleController extends Controller
                 $targetDateStr = $targetDate->format('Y-m-d');
 
                 // Cari termin yang mencakup tanggal ini jika ada
-                $matchingTermin = Termin::where('tipe_semester', $semesterFilter)
+                $matchingTermin = Termin::when($semesterFilter !== 'Semua', fn ($q) => $q->where('tipe_semester', $semesterFilter))
                     ->where('tanggal_mulai', '<=', $targetDateStr)
                     ->where('tanggal_selesai', '>=', $targetDateStr)
+                    ->orderByDesc('is_aktif')
                     ->first();
                 if ($matchingTermin) {
                     $currentTermin = $matchingTermin;
@@ -156,12 +170,27 @@ class PublicScheduleController extends Controller
         $selectedDay = collect($days)->firstWhere('slug', $hariSlug) ?: $days[0];
         $selectedDate = $selectedDay['date'];
 
+        // Tanggal awal tampilan Kalender Publik: default hari ini agar selalu membuka bulan berjalan
+        if ($request->filled('tanggal')) {
+            try {
+                $calendarInitialDate = Carbon::parse($request->query('tanggal'))->format('Y-m-d');
+            } catch (\Exception $e) {
+                $calendarInitialDate = $todayDateStr;
+            }
+        } elseif ($request->filled('termin_id') || $request->filled('minggu')) {
+            $calendarInitialDate = $selectedDate;
+        } else {
+            $calendarInitialDate = $todayDateStr;
+        }
+
         // Ambil modul-modul sesuai termin & tahun ajaran tanggal terpilih
         $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter, $currentTermin);
         $allModulsList = Modul::with('terminModel')->orderBy('nama')->get();
         $dosens = Dosen::orderBy('nama')->get();
-        $kelompoks = Jadwal::whereHas('modul', function ($q) use ($semesterFilter) {
-                $q->where('tipe_semester', $semesterFilter);
+        $kelompoks = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
+                $query->whereHas('modul', function ($q) use ($semesterFilter) {
+                    $q->where('tipe_semester', $semesterFilter);
+                });
             })
             ->whereNotNull('kelompok')
             ->distinct()
@@ -334,8 +363,10 @@ class PublicScheduleController extends Controller
         // Statistik singkat untuk portal publik
         $totalModulsCount = $moduls->count();
         $totalDosensCount = $dosens->count();
-        $totalJadwalsCount = Jadwal::whereHas('modul', function ($q) use ($semesterFilter) {
-            $q->where('tipe_semester', $semesterFilter);
+        $totalJadwalsCount = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
+            $query->whereHas('modul', function ($q) use ($semesterFilter) {
+                $q->where('tipe_semester', $semesterFilter);
+            });
         })->count();
 
         return view('public.dashboard', compact(
@@ -353,6 +384,7 @@ class PublicScheduleController extends Controller
             'selectedDay',
             'hariSlug',
             'selectedDate',
+            'calendarInitialDate',
             'columns',
             'timeSlots',
             'grid',
@@ -373,16 +405,15 @@ class PublicScheduleController extends Controller
      */
     public function events(Request $request)
     {
-        $activeSemester = Setting::getActiveSemester();
-        $semesterFilter = $request->query('semester', $activeSemester);
+        $semesterFilter = $request->query('semester', 'Semua');
+        if (!in_array($semesterFilter, ['Semua', 'Ganjil', 'Genap'], true)) {
+            $semesterFilter = 'Semua';
+        }
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $kelompok = $request->query('kelompok');
         $start = $request->query('start');
         $end = $request->query('end');
-
-        $referenceDate = $start ? Carbon::parse($start)->addDays(15)->format('Y-m-d') : date('Y-m-d');
-        $tahunAjaran = AcademicContext::getTahunAjaranForDate($referenceDate) ?: Setting::getActiveTahunAjaran();
 
         $jadwals = Jadwal::with('modul', 'dosen')
             ->when($start, function ($q, $start) {
@@ -391,15 +422,10 @@ class PublicScheduleController extends Controller
             ->when($end, function ($q, $end) {
                 return $q->whereDate('tanggal', '<=', substr($end, 0, 10));
             })
-            ->whereHas('modul', function ($q) use ($semesterFilter, $tahunAjaran) {
-                if ($semesterFilter && $semesterFilter !== 'Semua') {
+            ->when($semesterFilter && $semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
+                return $query->whereHas('modul', function ($q) use ($semesterFilter) {
                     $q->where('tipe_semester', $semesterFilter);
-                }
-                if ($tahunAjaran) {
-                    $q->where(function ($mq) use ($tahunAjaran) {
-                        $mq->where('tahun_ajaran', $tahunAjaran)->orWhereNull('tahun_ajaran');
-                    });
-                }
+                });
             })
             ->when($modulId, function ($query, $modulId) {
                 return $query->where('modul_id', $modulId);

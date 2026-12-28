@@ -373,6 +373,7 @@
                         <input type="hidden" name="hari" value="{{ $selectedDay['slug'] }}">
                         <select name="semester" onchange="this.form.submit()" 
                                 class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-brand-500 shadow-2xs cursor-pointer">
+                            <option value="Semua" {{ $semesterFilter === 'Semua' ? 'selected' : '' }}>Semua (Ganjil &amp; Genap)</option>
                             <option value="Ganjil" {{ $semesterFilter === 'Ganjil' ? 'selected' : '' }}>Sem. Ganjil {{ $activeSemester === 'Ganjil' ? '(Aktif)' : '' }}</option>
                             <option value="Genap" {{ $semesterFilter === 'Genap' ? 'selected' : '' }}>Sem. Genap {{ $activeSemester === 'Genap' ? '(Aktif)' : '' }}</option>
                         </select>
@@ -1009,8 +1010,8 @@
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
                         <div class="flex items-center justify-between gap-2">
                             <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider truncate"
-                                x-text="'Modul ' + (displayedTermin.is_in_termin ? displayedTermin.nama : 'Semester {{ $semesterFilter }}') + ':'">
-                                Modul {{ $currentTermin ? $currentTermin->nama : 'Semester ' . $semesterFilter }}:
+                                x-text="'Modul ' + (displayedTermin.is_in_termin ? displayedTermin.nama : ('{{ $semesterFilter }}' === 'Semua' ? 'Semua Semester' : 'Semester {{ $semesterFilter }}')) + ':'">
+                                Modul {{ $currentTermin ? $currentTermin->nama : ($semesterFilter === 'Semua' ? 'Semua Semester' : 'Semester ' . $semesterFilter) }}:
                             </h4>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <template x-if="calendarFilterModul">
@@ -1459,7 +1460,8 @@
                             const d2 = new Date(overlapEnd);
                             const diffDays = Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
 
-                            const isCurrentSemester = t.tipe_semester === '{{ $semesterFilter }}';
+                            const filterSem = '{{ $semesterFilter }}';
+                            const isCurrentSemester = (filterSem !== 'Semua') && (t.tipe_semester === filterSem);
                             const score = diffDays + (isCurrentSemester ? 1.0 : 0);
 
                             if (score > maxOverlapScore) {
@@ -1510,7 +1512,7 @@
                     this.calendarInstance = new FullCalendar.Calendar(calendarEl, {
                         locale: 'id',
                         initialView: 'dayGridMonth',
-                        initialDate: '{{ $selectedDate }}',
+                        initialDate: '{{ $calendarInitialDate ?? $selectedDate }}',
                         height: 'auto',
                         expandRows: false,
                         datesSet: (info) => {
@@ -1546,6 +1548,8 @@
                         },
                         events: (info, successCallback, failureCallback) => {
                             const params = new URLSearchParams({
+                                start: info.startStr,
+                                end: info.endStr,
                                 semester: '{{ $semesterFilter }}',
                                 modul_id: this.calendarFilterModul,
                                 dosen_id: this.calendarFilterDosen,

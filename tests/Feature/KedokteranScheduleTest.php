@@ -1000,6 +1000,75 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_public_portal_defaults_to_today_and_all_semesters(): void
+    {
+        $response = $this->get('/');
+        $response->assertStatus(200);
+        $response->assertSee('Semua (Ganjil &amp; Genap)', false);
+        $this->assertEquals('Semua', $response->viewData('semesterFilter'));
+        $this->assertEquals(\Carbon\Carbon::today()->format('Y-m-d'), $response->viewData('calendarInitialDate'));
+
+        $modulGanjil = Modul::create([
+            'kode' => 'PUB-GNJ',
+            'nama' => 'Modul Uji Publik Ganjil',
+            'warna' => '#2563eb',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+        ]);
+        $modulGenap = Modul::create([
+            'kode' => 'PUB-GNP',
+            'nama' => 'Modul Uji Publik Genap',
+            'warna' => '#16a34a',
+            'tipe_semester' => 'Genap',
+            'tahun_ajaran' => '2026/2027',
+        ]);
+
+        $jadwalGanjil = Jadwal::create([
+            'modul_id' => $modulGanjil->id,
+            'nama_kuliah' => 'Uji Publik Ganjil Des',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2026-12-30',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+        ]);
+        $jadwalGenap = Jadwal::create([
+            'modul_id' => $modulGenap->id,
+            'nama_kuliah' => 'Uji Publik Genap Jan',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2027-01-12',
+            'jam_mulai' => '09:10',
+            'jam_selesai' => '10:00',
+        ]);
+
+        try {
+            // Default (tanpa param semester) menampilkan Ganjil dan Genap sekaligus dalam rentang Jan 2027
+            $resAll = $this->getJson('/api/public-events?start=2026-12-28&end=2027-02-07');
+            $resAll->assertStatus(200);
+            $titlesAll = collect($resAll->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertTrue($titlesAll->contains('Uji Publik Ganjil Des'));
+            $this->assertTrue($titlesAll->contains('Uji Publik Genap Jan'));
+
+            // Filter eksplisit Genap tetap bekerja
+            $resGenap = $this->getJson('/api/public-events?start=2026-12-28&end=2027-02-07&semester=Genap');
+            $resGenap->assertStatus(200);
+            $titlesGenap = collect($resGenap->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertFalse($titlesGenap->contains('Uji Publik Ganjil Des'));
+            $this->assertTrue($titlesGenap->contains('Uji Publik Genap Jan'));
+
+            // Filter eksplisit Ganjil tetap bekerja
+            $resGanjil = $this->getJson('/api/public-events?start=2026-12-28&end=2027-02-07&semester=Ganjil');
+            $resGanjil->assertStatus(200);
+            $titlesGanjil = collect($resGanjil->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertTrue($titlesGanjil->contains('Uji Publik Ganjil Des'));
+            $this->assertFalse($titlesGanjil->contains('Uji Publik Genap Jan'));
+        } finally {
+            $jadwalGanjil->forceDelete();
+            $jadwalGenap->forceDelete();
+            $modulGanjil->delete();
+            $modulGenap->delete();
+        }
+    }
+
     public function test_pj_modul_multiple_and_separation_from_pengampu(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();
