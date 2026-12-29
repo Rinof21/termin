@@ -146,19 +146,21 @@
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 no-print">
         <div class="p-3 bg-white border border-slate-200/80 rounded-xl">
             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Dosen Terdaftar</span>
-            <span class="text-lg font-bold text-slate-900">{{ $totalDosenAktif }} Dosen</span>
+            <span class="text-lg font-bold text-slate-900" x-text="scopedLaporan.length + ' Dosen'">{{ $totalDosenAktif }} Dosen</span>
         </div>
         <div class="p-3 bg-white border border-slate-200/80 rounded-xl">
             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Dosen Mengajar di Termin Ini</span>
-            <span class="text-lg font-bold text-brand-700">{{ $dosenMengajarCount }} Dosen</span>
+            <span class="text-lg font-bold text-brand-700" x-text="dosenMengajarCount + ' Dosen'">{{ $dosenMengajarCount }} Dosen</span>
         </div>
         <div class="p-3 bg-white border border-slate-200/80 rounded-xl">
             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Sesi Perkuliahan</span>
-            <span class="text-lg font-bold text-emerald-700">{{ $totalSeluruhSesi }} Sesi Jadwal</span>
+            <span class="text-lg font-bold text-emerald-700" x-text="totalSeluruhSesi + ' Sesi Jadwal'">{{ $totalSeluruhSesi }} Sesi Jadwal</span>
         </div>
         <div class="p-3 bg-white border border-slate-200/80 rounded-xl">
             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Beban Tertinggi</span>
-            <span class="text-xs font-bold text-slate-900 truncate block mt-1" title="{{ $bebanTertinggi['nama'] ?? '-' }}">
+            <span class="text-xs font-bold text-slate-900 truncate block mt-1"
+                  :title="bebanTertinggi ? bebanTertinggi.nama : '-'"
+                  x-text="bebanTertinggi ? ('[' + bebanTertinggi.kode + '] ' + bebanTertinggi.total + ' Sesi') : '[-] 0 Sesi'">
                 [{{ $bebanTertinggi['kode'] ?? '-' }}] {{ $bebanTertinggi['total'] ?? 0 }} Sesi
             </span>
         </div>
@@ -184,7 +186,8 @@
                     <i class="bi bi-calendar-event text-xs"></i>
                     <span>{{ $m['label'] }}</span>
                     <span class="text-[10px] px-1.5 py-0.2 rounded-full"
-                          :class="activeTab === 'minggu-{{ $m['nomor'] }}' ? 'bg-brand-50 text-brand-700' : 'bg-slate-200/80 text-slate-600'">
+                          :class="activeTab === 'minggu-{{ $m['nomor'] }}' ? 'bg-brand-50 text-brand-700' : 'bg-slate-200/80 text-slate-600'"
+                          x-text="(weeklyTotals[{{ $m['nomor'] }}] || 0) + ' sesi'">
                         {{ $weeklyTotals[$m['nomor']] ?? 0 }} sesi
                     </span>
                 </button>
@@ -224,7 +227,7 @@
                     <span class="text-xs font-medium text-slate-500">Filter:</span>
                     <select x-model="bebanFilter" 
                             class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-brand-500 transition">
-                        <option value="teaching">Dosen Mengajar ({{ $dosenMengajarCount }} Dosen)</option>
+                        <option value="teaching" x-text="'Dosen Mengajar (' + dosenMengajarCount + ' Dosen)'">Dosen Mengajar ({{ $dosenMengajarCount }} Dosen)</option>
                         <option value="kurang">Kurang Beban (Minus)</option>
                         <option value="kelebihan">Kelebihan Beban (Plus)</option>
                         <option value="sesuai">Tepat Sesuai Target (0)</option>
@@ -321,11 +324,13 @@
                                 Total Keseluruhan Sesi
                             </td>
                             @foreach($daftarMinggu as $m)
-                                <td class="px-3 py-3 text-center border-r border-slate-200 font-extrabold text-brand-700">
+                                <td class="px-3 py-3 text-center border-r border-slate-200 font-extrabold text-brand-700"
+                                    x-text="weeklyTotals[{{ $m['nomor'] }}] || 0">
                                     {{ $weeklyTotals[$m['nomor']] ?? 0 }}
                                 </td>
                             @endforeach
-                            <td class="px-3 py-3 text-center border-r border-slate-200 bg-slate-200 font-black text-sm text-slate-900">
+                            <td class="px-3 py-3 text-center border-r border-slate-200 bg-slate-200 font-black text-sm text-slate-900"
+                                x-text="totalSeluruhSesi">
                                 {{ $totalSeluruhSesi }}
                             </td>
                             <td colspan="2" class="px-4 py-3 text-xs text-slate-500 font-medium">
@@ -474,17 +479,49 @@
 
             rawLaporan: @json($laporanDosen),
 
+            isExternal(d) {
+                return !!(d && d.kode && d.kode.toString().trim().toUpperCase().startsWith('EXT'));
+            },
+
+            get scopedLaporan() {
+                return this.rawLaporan.filter(d => !(this.sembunyikanExt && this.isExternal(d)));
+            },
+
+            get dosenMengajarCount() {
+                return this.scopedLaporan.filter(d => Number(d.total) > 0).length;
+            },
+
+            get weeklyTotals() {
+                const totals = {};
+                for (const d of this.scopedLaporan) {
+                    const minggu = d.minggu || {};
+                    for (const [key, val] of Object.entries(minggu)) {
+                        totals[key] = (totals[key] || 0) + (Number(val) || 0);
+                    }
+                }
+                return totals;
+            },
+
+            get totalSeluruhSesi() {
+                return this.scopedLaporan.reduce((sum, d) => sum + (Number(d.total) || 0), 0);
+            },
+
+            get bebanTertinggi() {
+                let top = null;
+                for (const d of this.scopedLaporan) {
+                    if (!top || Number(d.total) > Number(top.total)) {
+                        top = d;
+                    }
+                }
+                return top;
+            },
+
             get filteredLaporan() {
                 const q = this.searchQuery.toLowerCase().trim();
                 const filter = this.bebanFilter;
                 const target = this.targetBeban;
 
-                return this.rawLaporan.filter(d => {
-                    // Sembunyikan dosen external dengan kode berawalan EXT jika toggle aktif
-                    if (this.sembunyikanExt && d.kode && d.kode.toString().trim().toUpperCase().startsWith('EXT')) {
-                        return false;
-                    }
-
+                return this.scopedLaporan.filter(d => {
                     // Sembunyikan dosen dengan total 0 mengajar jika toggle aktif atau filter teaching
                     if (this.sembunyikanYangNol && d.total <= 0 && filter !== 'all') {
                         return false;
