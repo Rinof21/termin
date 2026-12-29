@@ -1267,6 +1267,69 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_hide_external_dosen_ext_in_termin_report(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $termin = Termin::first();
+        $modul = Modul::first();
+        $this->assertNotNull($termin);
+        $this->assertNotNull($modul);
+
+        $dosenExt = Dosen::create([
+            'kode' => 'EXT-UJI',
+            'nama' => 'Departemen External Uji',
+        ]);
+        $dosenReg = Dosen::create([
+            'kode' => 'REG-UJI',
+            'nama' => 'Dosen Reguler Uji',
+        ]);
+        $jadwalDate = $termin->tanggal_mulai ? $termin->tanggal_mulai->format('Y-m-d') : '2026-11-02';
+        $jadwalExt = Jadwal::create([
+            'modul_id' => $modul->id,
+            'dosen_id' => $dosenExt->id,
+            'nama_kuliah' => 'Kuliah External Uji',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => $jadwalDate,
+            'jam_mulai' => '07:30',
+            'jam_selesai' => '08:20',
+        ]);
+        $jadwalReg = Jadwal::create([
+            'modul_id' => $modul->id,
+            'dosen_id' => $dosenReg->id,
+            'nama_kuliah' => 'Kuliah Reguler Uji',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => $jadwalDate,
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+        ]);
+
+        try {
+            // 1. Default menampilkan checkbox toggle & kedua dosen
+            $this->actingAs($admin)->get("/admin/termins/{$termin->id}")
+                ->assertStatus(200)
+                ->assertSee('Sembunyikan Dosen External (EXT)')
+                ->assertSee('EXT-UJI')
+                ->assertSee('REG-UJI');
+
+            // 2. Parameter hide_ext=1 menyembunyikan dosen berawalan EXT pada laporanDosen & halaman cetak
+            $resHideExt = $this->actingAs($admin)->get("/admin/termins/{$termin->id}?hide_ext=1");
+            $resHideExt->assertStatus(200);
+            $kodesHideExt = collect($resHideExt->viewData('laporanDosen'))->pluck('kode');
+            $this->assertFalse($kodesHideExt->contains('EXT-UJI'));
+            $this->assertTrue($kodesHideExt->contains('REG-UJI'));
+
+            $this->actingAs($admin)->get("/admin/termins/{$termin->id}/print?hide_ext=1")
+                ->assertStatus(200)
+                ->assertDontSee('EXT-UJI')
+                ->assertSee('REG-UJI');
+        } finally {
+            $jadwalExt->forceDelete();
+            $jadwalReg->forceDelete();
+            $dosenExt->delete();
+            $dosenReg->delete();
+        }
+    }
+
     public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();

@@ -88,8 +88,12 @@ class TerminController extends Controller
     public function show(Request $request, Termin $termin)
     {
         $defaultTargetBeban = (int) $request->query('target_beban', 10);
+        $hideExt = $request->boolean('hide_ext');
         $daftarMinggu = $termin->daftar_minggu;
         $dosens = Dosen::orderBy('nama')->get();
+        if ($hideExt) {
+            $dosens = $dosens->reject(fn ($d) => str_starts_with(strtoupper(trim((string) $d->kode)), 'EXT'))->values();
+        }
 
         $startDate = $termin->tanggal_mulai ? $termin->tanggal_mulai->format('Y-m-d') : null;
         $endDate = $termin->tanggal_selesai ? $termin->tanggal_selesai->format('Y-m-d') : null;
@@ -196,8 +200,12 @@ class TerminController extends Controller
     public function export(Request $request, Termin $termin)
     {
         $defaultTargetBeban = (int) $request->query('target_beban', 10);
+        $hideExt = $request->boolean('hide_ext');
         $daftarMinggu = $termin->daftar_minggu;
         $dosens = Dosen::orderBy('nama')->get();
+        if ($hideExt) {
+            $dosens = $dosens->reject(fn ($d) => str_starts_with(strtoupper(trim((string) $d->kode)), 'EXT'))->values();
+        }
 
         $startDate = $termin->tanggal_mulai ? $termin->tanggal_mulai->format('Y-m-d') : null;
         $endDate = $termin->tanggal_selesai ? $termin->tanggal_selesai->format('Y-m-d') : null;
@@ -301,8 +309,12 @@ class TerminController extends Controller
     public function exportXlsx(Request $request, Termin $termin)
     {
         $defaultTargetBeban = (int) $request->query('target_beban', 10);
+        $hideExt = $request->boolean('hide_ext');
         $daftarMinggu = $termin->daftar_minggu;
         $dosens = Dosen::orderBy('nama')->get();
+        if ($hideExt) {
+            $dosens = $dosens->reject(fn ($d) => str_starts_with(strtoupper(trim((string) $d->kode)), 'EXT'))->values();
+        }
 
         $startDate = $termin->tanggal_mulai ? $termin->tanggal_mulai->format('Y-m-d') : null;
         $endDate = $termin->tanggal_selesai ? $termin->tanggal_selesai->format('Y-m-d') : null;
@@ -458,8 +470,12 @@ class TerminController extends Controller
     public function printLaporan(Request $request, Termin $termin)
     {
         $defaultTargetBeban = (int) $request->query('target_beban', 10);
+        $hideExt = $request->boolean('hide_ext');
         $daftarMinggu = $termin->daftar_minggu;
         $dosens = Dosen::orderBy('nama')->get();
+        if ($hideExt) {
+            $dosens = $dosens->reject(fn ($d) => str_starts_with(strtoupper(trim((string) $d->kode)), 'EXT'))->values();
+        }
 
         $startDate = $termin->tanggal_mulai ? $termin->tanggal_mulai->format('Y-m-d') : null;
         $endDate = $termin->tanggal_selesai ? $termin->tanggal_selesai->format('Y-m-d') : null;

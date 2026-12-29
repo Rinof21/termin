@@ -41,7 +41,7 @@
         <!-- Tombol Aksi -->
         <div class="flex items-center gap-2 flex-wrap">
             <!-- Export Excel .XLSX -->
-            <a :href="'{{ route('admin.termins.export-xlsx', $termin) }}?target_beban=' + targetBeban" 
+            <a :href="'{{ route('admin.termins.export-xlsx', $termin) }}?target_beban=' + targetBeban + (sembunyikanExt ? '&hide_ext=1' : '')" 
                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs transition"
                title="Unduh laporan ini dalam format file Microsoft Excel (.xlsx)">
                 <i class="bi bi-file-earmark-excel-fill text-sm"></i>
@@ -49,7 +49,7 @@
             </a>
 
             <!-- Cetak Resmi Dekanat -->
-            <a :href="'{{ route('admin.termins.print', $termin) }}?target_beban=' + targetBeban" 
+            <a :href="'{{ route('admin.termins.print', $termin) }}?target_beban=' + targetBeban + (sembunyikanExt ? '&hide_ext=1' : '')" 
                target="_blank"
                class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-xs transition"
                title="Buka format cetak resmi dengan KOP dan tanda tangan Dekanat">
@@ -206,6 +206,13 @@
             </div>
 
             <div class="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end flex-wrap">
+                <!-- Toggle Sembunyikan Dosen External (EXT) -->
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 transition">
+                    <input type="checkbox" x-model="sembunyikanExt" 
+                           class="w-4 h-4 rounded text-brand-600 border-slate-300 focus:ring-brand-500 cursor-pointer">
+                    <span>Sembunyikan Dosen External (EXT)</span>
+                </label>
+
                 <!-- Toggle Sembunyikan yang 0 -->
                 <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 transition">
                     <input type="checkbox" x-model="sembunyikanYangNol" 
@@ -463,6 +470,7 @@
             searchQuery: '',
             bebanFilter: 'teaching', // Default hanya dosen yang mengajar
             sembunyikanYangNol: true, // Default sembunyikan dosen yang bebannya 0
+            sembunyikanExt: true, // Default sembunyikan dosen external (kode berawalan EXT)
 
             rawLaporan: @json($laporanDosen),
 
@@ -472,6 +480,11 @@
                 const target = this.targetBeban;
 
                 return this.rawLaporan.filter(d => {
+                    // Sembunyikan dosen external dengan kode berawalan EXT jika toggle aktif
+                    if (this.sembunyikanExt && d.kode && d.kode.toString().trim().toUpperCase().startsWith('EXT')) {
+                        return false;
+                    }
+
                     // Sembunyikan dosen dengan total 0 mengajar jika toggle aktif atau filter teaching
                     if (this.sembunyikanYangNol && d.total <= 0 && filter !== 'all') {
                         return false;
