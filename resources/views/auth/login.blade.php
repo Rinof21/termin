@@ -97,25 +97,6 @@
         </form>
 
         <!-- Demo Credentials Helper -->
-        <div class="mt-6 pt-5 border-t border-slate-100">
-            <p class="text-xs font-semibold text-slate-500 mb-2.5 flex items-center gap-1.5">
-                <i class="bi bi-person-badge"></i>
-                <span>Akun Uji Coba Tersedia:</span>
-            </p>
-            <div class="grid grid-cols-2 gap-2 text-xs">
-                <button type="button" onclick="fillCredentials('admin@admin.com', 'password')"
-                    class="text-left p-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 hover:bg-brand-50 hover:border-brand-200 hover:text-brand-700 transition">
-                    <div class="font-medium text-slate-800">Super Admin</div>
-                    <div class="text-[11px] text-slate-500 truncate">admin@admin.com</div>
-                </button>
-                <button type="button" onclick="fillCredentials('staff@admin.com', 'password')"
-                    class="text-left p-2.5 rounded-lg border border-slate-200/80 bg-slate-50/70 hover:bg-brand-50 hover:border-brand-200 hover:text-brand-700 transition">
-                    <div class="font-medium text-slate-800">Admin Staff</div>
-                    <div class="text-[11px] text-slate-500 truncate">staff@admin.com</div>
-                </button>
-            </div>
-            <p class="text-[11px] text-slate-400 mt-2 text-center">Password: <span class="font-mono font-medium text-slate-600">password</span></p>
-        </div>
     </div>
 
     <!-- Footer Note -->
@@ -144,11 +125,6 @@
             icon.classList.remove('bi-eye-slash');
             icon.classList.add('bi-eye');
         }
-    }
-
-    function fillCredentials(email, password) {
-        document.getElementById('email').value = email;
-        document.getElementById('password').value = password;
     }
 </script>
 @endsection

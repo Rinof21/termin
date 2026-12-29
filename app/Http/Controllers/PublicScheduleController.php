@@ -363,46 +363,65 @@ class PublicScheduleController extends Controller
         }
 
         // Jadwal untuk panel ringkasan kanan pada tampilan kalender:
-        // Utamakan jadwal hari ini; jika kosong, tampilkan tanggal jadwal berikutnya (bukan 02 Nov yang sudah lewat).
+        // Selalu utamakan jadwal hari ini (WIB); jika kosong, tampilkan tanggal jadwal terdekat berikutnya.
         $upcomingDay = null;
         $upcomingJadwals = collect();
-        if ($currentView === 'calendar' && !$request->filled('tanggal') && !$request->filled('termin_id') && !$request->filled('minggu') && !$request->filled('hari')) {
-            $nextScheduleDate = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
+        if ($currentView === 'calendar') {
+            $todayWib = Carbon::today('Asia/Jakarta');
+            $todayWibStr = $todayWib->format('Y-m-d');
+
+            $baseUpcomingQuery = Jadwal::with(['modul', 'dosen', 'mataKuliah'])
+                ->when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
                     $query->whereHas('modul', function ($q) use ($semesterFilter) {
                         $q->where('tipe_semester', $semesterFilter);
                     });
-                })
-                ->whereDate('tanggal', '>=', $todayDateStr)
-                ->orderBy('tanggal')
-                ->value('tanggal');
+                });
 
-            if ($nextScheduleDate) {
-                $targetPanelDate = Carbon::parse($nextScheduleDate)->format('Y-m-d');
-                $upcomingJadwals = Jadwal::with(['modul', 'dosen', 'mataKuliah'])
-                    ->when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
-                        $query->whereHas('modul', function ($q) use ($semesterFilter) {
-                            $q->where('tipe_semester', $semesterFilter);
-                        });
-                    })
-                    ->whereDate('tanggal', $targetPanelDate)
-                    ->orderBy('jam_mulai')
-                    ->get();
-                $panelDateObj = Carbon::parse($targetPanelDate);
+            // 1. Cek jadwal hari ini terlebih dahulu
+            $todayJadwals = (clone $baseUpcomingQuery)
+                ->whereDate('tanggal', $todayWibStr)
+                ->orderBy('jam_mulai')
+                ->get();
+
+            if ($todayJadwals->isNotEmpty()) {
+                $upcomingJadwals = $todayJadwals;
                 $upcomingDay = [
-                    'nama' => $panelDateObj->translatedFormat('l'),
-                    'short_date' => $panelDateObj->translatedFormat('d M'),
-                    'date' => $targetPanelDate,
-                    'is_today' => ($targetPanelDate === $todayDateStr),
-                    'is_upcoming' => ($targetPanelDate > $todayDateStr),
-                ];
-            } else {
-                $upcomingDay = [
-                    'nama' => $today->translatedFormat('l'),
-                    'short_date' => $today->translatedFormat('d M'),
-                    'date' => $todayDateStr,
+                    'nama' => $todayWib->translatedFormat('l'),
+                    'short_date' => $todayWib->translatedFormat('d M'),
+                    'date' => $todayWibStr,
                     'is_today' => true,
                     'is_upcoming' => false,
                 ];
+            } else {
+                // 2. Jika hari ini kosong, cari tanggal jadwal terdekat berikutnya
+                $nextScheduleDate = (clone $baseUpcomingQuery)
+                    ->whereDate('tanggal', '>', $todayWibStr)
+                    ->orderBy('tanggal')
+                    ->value('tanggal');
+
+                if ($nextScheduleDate) {
+                    $targetPanelDate = Carbon::parse($nextScheduleDate)->format('Y-m-d');
+                    $upcomingJadwals = (clone $baseUpcomingQuery)
+                        ->whereDate('tanggal', $targetPanelDate)
+                        ->orderBy('jam_mulai')
+                        ->get();
+                    $panelDateObj = Carbon::parse($targetPanelDate);
+                    $upcomingDay = [
+                        'nama' => $panelDateObj->translatedFormat('l'),
+                        'short_date' => $panelDateObj->translatedFormat('d M'),
+                        'date' => $targetPanelDate,
+                        'is_today' => false,
+                        'is_upcoming' => true,
+                    ];
+                } else {
+                    $upcomingDay = [
+                        'nama' => $todayWib->translatedFormat('l'),
+                        'short_date' => $todayWib->translatedFormat('d M'),
+                        'date' => $todayWibStr,
+                        'is_today' => true,
+                        'is_upcoming' => false,
+                    ];
+                }
             }
         }
 

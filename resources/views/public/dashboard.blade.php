@@ -1117,14 +1117,18 @@
                         $useUpcomingPanel = ($currentView === 'calendar' && isset($upcomingDay) && $upcomingDay !== null);
                         $panelDay = $useUpcomingPanel ? $upcomingDay : $selectedDay;
                         $panelJadwals = $useUpcomingPanel ? $upcomingJadwals : $jadwalsOnDate;
-                        $panelLabelPrefix = !empty($panelDay['is_upcoming']) ? 'Jadwal Berikutnya:' : 'Jadwal';
+                        if ($useUpcomingPanel) {
+                            $panelLabelPrefix = !empty($panelDay['is_today']) ? 'Jadwal Hari Ini:' : 'Jadwal Berikutnya:';
+                        } else {
+                            $panelLabelPrefix = 'Jadwal';
+                        }
                     @endphp
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
                         <div class="flex items-center justify-between gap-2">
                             <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider truncate">
-                                {{ $panelLabelPrefix }} {{ $panelDay['nama'] }} ({{ $panelDay['short_date'] }}):
+                                {{ $panelLabelPrefix }} {{ $panelDay['nama'] }} ({{ $panelDay['short_date'] }})
                             </h4>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 shrink-0">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $useUpcomingPanel && !empty($panelDay['is_today']) && count($panelJadwals) > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-brand-50 text-brand-700 border border-brand-200' }} shrink-0">
                                 {{ count($panelJadwals) }} Kegiatan
                             </span>
                         </div>

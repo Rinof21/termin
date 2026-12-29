@@ -1010,8 +1010,14 @@ class KedokteranScheduleTest extends TestCase
 
         $upcomingDay = $response->viewData('upcomingDay');
         $this->assertNotNull($upcomingDay);
-        $this->assertGreaterThanOrEqual(\Carbon\Carbon::today()->format('Y-m-d'), $upcomingDay['date']);
-        $response->assertDontSee('Jadwal Senin (02 Nov):', false);
+        $this->assertGreaterThanOrEqual(\Carbon\Carbon::today('Asia/Jakarta')->format('Y-m-d'), $upcomingDay['date']);
+        $response->assertDontSee('Jadwal Senin (02 Nov)', false);
+
+        // Bahkan ketika query minggu/hari ikut dikirim dari dropdown semester, tetap utamakan hari ini / jadwal terdekat
+        $resWithWeek = $this->get('/?view=calendar&minggu=1&hari=senin&semester=Semua');
+        $resWithWeek->assertStatus(200);
+        $this->assertNotNull($resWithWeek->viewData('upcomingDay'));
+        $this->assertGreaterThanOrEqual(\Carbon\Carbon::today('Asia/Jakarta')->format('Y-m-d'), $resWithWeek->viewData('upcomingDay')['date']);
 
         $modulGanjil = Modul::create([
             'kode' => 'PUB-GNJ',
@@ -1071,6 +1077,38 @@ class KedokteranScheduleTest extends TestCase
             $jadwalGenap->forceDelete();
             $modulGanjil->delete();
             $modulGenap->delete();
+        }
+    }
+
+    public function test_public_panel_prefers_today_schedule_over_future_date(): void
+    {
+        $todayWib = \Carbon\Carbon::today('Asia/Jakarta')->format('Y-m-d');
+        $modulToday = Modul::create([
+            'kode' => 'TDY-TST',
+            'nama' => 'Modul Uji Hari Ini',
+            'warna' => '#059669',
+            'tipe_semester' => 'Ganjil',
+            'tahun_ajaran' => '2026/2027',
+        ]);
+        $jadwalToday = Jadwal::create([
+            'modul_id' => $modulToday->id,
+            'nama_kuliah' => 'Uji Jadwal Hari Ini Panel',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => $todayWib,
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '09:10',
+        ]);
+
+        try {
+            $resToday = $this->get('/');
+            $resToday->assertStatus(200);
+            $resToday->assertSee('Jadwal Hari Ini:', false);
+            $resToday->assertSee('Uji Jadwal Hari Ini Panel');
+            $this->assertTrue($resToday->viewData('upcomingDay')['is_today']);
+            $this->assertEquals($todayWib, $resToday->viewData('upcomingDay')['date']);
+        } finally {
+            $jadwalToday->forceDelete();
+            $modulToday->delete();
         }
     }
 
