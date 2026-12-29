@@ -9,6 +9,12 @@
 @endsection
 
 @section('content')
+@php
+    $matrixReturnUrl = route('admin.jadwals.matrix', array_merge(
+        ['tanggal' => $selectedDate],
+        request()->only(['termin_id', 'semester', 'split_kelompok'])
+    ));
+@endphp
 <style>
     [x-cloak] { display: none !important; }
     .matrix-table {
@@ -365,7 +371,7 @@
 
                                                 <!-- Quick Edit Icon Hover -->
                                                 <div class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition no-print">
-                                                    <a href="{{ route('admin.jadwals.edit', $j->id) }}" 
+                                                    <a href="{{ route('admin.jadwals.edit', ['jadwal' => $j->id, 'return_to' => $matrixReturnUrl]) }}" 
                                                        @click.stop=""
                                                        class="w-6 h-6 rounded-lg bg-white/90 hover:bg-white text-slate-700 hover:text-brand-600 shadow-xs border border-slate-200 flex items-center justify-center text-xs"
                                                        title="Ubah Jadwal">
@@ -384,6 +390,7 @@
                                                     'jam_selesai' => $slot['selesai'],
                                                     'kelompok' => $grp,
                                                     'sesi' => $slot['sesi'],
+                                                    'return_to' => $matrixReturnUrl,
                                                 ]);
                                             @endphp
                                             <td class="p-2 align-middle text-center slot-cell group relative hover:bg-brand-50/40 transition cursor-pointer"
@@ -458,7 +465,7 @@
             
             <!-- Tombol Tambah Jadwal Kuliah & Toggle Sembunyikan -->
             <div class="flex items-center gap-2">
-                <a href="{{ route('admin.jadwals.create', ['tanggal' => $selectedDate, 'semester' => $semesterFilter]) }}" 
+                <a href="{{ route('admin.jadwals.create', ['tanggal' => $selectedDate, 'semester' => $semesterFilter, 'return_to' => $matrixReturnUrl]) }}" 
                    class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-white rounded-xl text-xs font-bold shadow-xs transition">
                     <i class="bi bi-calendar-plus text-sm"></i>
                     <span>Tambah Jadwal Kuliah</span>
@@ -598,7 +605,7 @@
                     </form>
 
                     <div class="flex items-center gap-2">
-                        <a :href="'/admin/jadwals/' + activeEvent.id + '/edit'" 
+                        <a :href="'/admin/jadwals/' + activeEvent.id + '/edit?return_to=' + encodeURIComponent(@js($matrixReturnUrl))" 
                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-semibold transition shadow-xs">
                             <i class="bi bi-pencil-square"></i>
                             <span>Ubah</span>

@@ -1096,6 +1096,73 @@ class KedokteranScheduleTest extends TestCase
         $this->assertEquals('2027-01-11', $resMinggu2->viewData('selectedDate'));
     }
 
+    public function test_plot_and_edit_from_matrix_returns_to_same_date(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $modul = Modul::first();
+        $this->assertNotNull($modul);
+
+        $returnUrl = '/admin/jadwals/matrix?tanggal=2027-01-05';
+
+        // 1. Halaman matriks tanggal 5 Jan menyertakan return_to pada tombol tambah/plot
+        $resMatrix = $this->actingAs($admin)->get($returnUrl);
+        $resMatrix->assertStatus(200);
+        $resMatrix->assertSee('return_to=', false);
+        $resMatrix->assertSee('2027-01-05', false);
+
+        // 2. Halaman create menerima dan menampilkan hidden input return_to
+        $resCreate = $this->actingAs($admin)->get('/admin/jadwals/create?tanggal=2027-01-05&modul_id=' . $modul->id . '&return_to=' . urlencode($returnUrl));
+        $resCreate->assertStatus(200);
+        $resCreate->assertSee('name="return_to"', false);
+        $resCreate->assertSee($returnUrl, false);
+
+        $jadwal = null;
+        try {
+            // 3. Simpan plot baru mengarahkan kembali ke matriks tanggal 5 Jan
+            $resStore = $this->actingAs($admin)->post('/admin/jadwals', [
+                'modul_id' => $modul->id,
+                'nama_kuliah' => 'Uji Return Matrix 5 Jan',
+                'tipe_kegiatan' => 'Kuliah',
+                'tanggal' => '2027-01-05',
+                'jam_mulai' => '07:30',
+                'jam_selesai' => '08:20',
+                'return_to' => $returnUrl,
+            ]);
+            $resStore->assertRedirect($returnUrl);
+
+            $jadwal = Jadwal::where('nama_kuliah', 'Uji Return Matrix 5 Jan')->first();
+            $this->assertNotNull($jadwal);
+
+            // 4. Update jadwal mengarahkan kembali ke matriks tanggal 5 Jan
+            $resUpdate = $this->actingAs($admin)->put("/admin/jadwals/{$jadwal->id}", [
+                'modul_id' => $modul->id,
+                'nama_kuliah' => 'Uji Return Matrix 5 Jan Rev',
+                'tipe_kegiatan' => 'Kuliah',
+                'tanggal' => '2027-01-05',
+                'jam_mulai' => '07:30',
+                'jam_selesai' => '08:20',
+                'return_to' => $returnUrl,
+            ]);
+            $resUpdate->assertRedirect($returnUrl);
+
+            // 5. URL eksternal ditolak dan kembali ke default /admin/jadwals
+            $resEvil = $this->actingAs($admin)->put("/admin/jadwals/{$jadwal->id}", [
+                'modul_id' => $modul->id,
+                'nama_kuliah' => 'Uji Return Matrix 5 Jan Rev',
+                'tipe_kegiatan' => 'Kuliah',
+                'tanggal' => '2027-01-05',
+                'jam_mulai' => '07:30',
+                'jam_selesai' => '08:20',
+                'return_to' => 'https://evil.example/redirect',
+            ]);
+            $resEvil->assertRedirect('/admin/jadwals');
+        } finally {
+            if ($jadwal) {
+                $jadwal->forceDelete();
+            }
+        }
+    }
+
     public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();

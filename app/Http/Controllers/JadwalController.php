@@ -725,6 +725,32 @@ class JadwalController extends Controller implements HasMiddleware
     }
 
     /**
+     * Validasi URL tujuan kembali (return_to) agar hanya menerima path/host lokal yang aman.
+     */
+    protected function sanitizeReturnUrl(?string $url): ?string
+    {
+        if (!$url) {
+            return null;
+        }
+        $url = trim($url);
+        if (str_starts_with($url, '/')) {
+            return str_starts_with($url, '//') ? null : $url;
+        }
+        $parsed = parse_url($url);
+        if (!$parsed || empty($parsed['host'])) {
+            return null;
+        }
+        $allowedHosts = array_filter([
+            strtolower((string) parse_url(url('/'), PHP_URL_HOST)),
+            strtolower((string) request()->getHost()),
+        ]);
+        if (!in_array(strtolower($parsed['host']), $allowedHosts, true)) {
+            return null;
+        }
+        return $url;
+    }
+
+    /**
      * Tampilkan form buat jadwal baru.
      */
     public function create(Request $request)
@@ -863,8 +889,9 @@ class JadwalController extends Controller implements HasMiddleware
         });
 
         $ruangans = Ruangan::aktif()->orderBy('tipe')->orderBy('nama')->get();
+        $returnTo = $this->sanitizeReturnUrl($request->query('return_to'));
 
-        return view('admin.jadwals.create', compact('moduls', 'dosens', 'ruangans', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'modulPjMap', 'preset'));
+        return view('admin.jadwals.create', compact('moduls', 'dosens', 'ruangans', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'modulPjMap', 'preset', 'returnTo'));
     }
 
     /**
@@ -1204,14 +1231,17 @@ class JadwalController extends Controller implements HasMiddleware
         } catch (\Exception $e) {
         }
 
-        return redirect()->route('admin.jadwals.index')
+        $returnTo = $this->sanitizeReturnUrl($request->input('return_to'));
+        $redirectResponse = $returnTo ? redirect()->to($returnTo) : redirect()->route('admin.jadwals.index');
+
+        return $redirectResponse
             ->with('success', "Jadwal kuliah berhasil ditambahkan ke kalender dan tersinkronkan ke Data Modul {$modul->nama}.");
     }
 
     /**
      * Tampilkan form ubah jadwal.
      */
-    public function edit(Jadwal $jadwal)
+    public function edit(Request $request, Jadwal $jadwal)
     {
         $tanggal = $jadwal->tanggal ? $jadwal->tanggal->format('Y-m-d') : null;
         $tahunAjaran = $jadwal->modul->tahun_ajaran 
@@ -1265,8 +1295,9 @@ class JadwalController extends Controller implements HasMiddleware
 
         $ruangans = Ruangan::aktif()->orderBy('tipe')->orderBy('nama')->get();
         $histories = $jadwal->histories()->latest()->get();
+        $returnTo = $this->sanitizeReturnUrl($request->query('return_to'));
 
-        return view('admin.jadwals.edit', compact('jadwal', 'moduls', 'dosens', 'ruangans', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'modulPjMap', 'histories'));
+        return view('admin.jadwals.edit', compact('jadwal', 'moduls', 'dosens', 'ruangans', 'tipeKegiatan', 'slotJam', 'activeSemester', 'modulMataKuliahMap', 'modulPjMap', 'histories', 'returnTo'));
     }
 
     /**
@@ -1449,7 +1480,10 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
-        return redirect()->route('admin.jadwals.index')
+        $returnTo = $this->sanitizeReturnUrl($request->input('return_to'));
+        $redirectResponse = $returnTo ? redirect()->to($returnTo) : redirect()->route('admin.jadwals.index');
+
+        return $redirectResponse
             ->with('success', 'Jadwal kuliah berhasil diperbarui dan tersinkronkan ke Data Modul.');
     }
 

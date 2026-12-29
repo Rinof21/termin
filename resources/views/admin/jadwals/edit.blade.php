@@ -16,10 +16,10 @@
             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Ubah Jadwal Kuliah</h1>
             <p class="text-sm text-slate-500 mt-0.5">Perbarui waktu, ruangan, dosen, atau materi perkuliahan</p>
         </div>
-        <a href="{{ route('admin.jadwals.index') }}" 
+        <a href="{{ $returnTo ?? route('admin.jadwals.index') }}" 
            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl hover:bg-white bg-slate-50 transition">
             <i class="bi bi-arrow-left"></i>
-            <span>Kembali ke Kalender</span>
+            <span>{{ !empty($returnTo) ? 'Kembali' : 'Kembali ke Kalender' }}</span>
         </a>
     </div>
 
@@ -31,6 +31,7 @@
               @sesi-changed.window="checkConflict()">
             @csrf
             @method('PUT')
+            <input type="hidden" name="return_to" value="{{ old('return_to', $returnTo ?? '') }}">
 
             <!-- Modul & Tipe Kegiatan -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -520,7 +521,7 @@
 
             <!-- Tombol Aksi -->
             <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-                <a href="{{ route('admin.jadwals.index') }}" 
+                <a href="{{ $returnTo ?? route('admin.jadwals.index') }}" 
                    class="px-5 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-800 transition">
                     Batal
                 </a>
