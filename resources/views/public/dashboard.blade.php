@@ -822,13 +822,13 @@
                 <div x-show="activeView === 'calendar' && !hasSelectedEvent" class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
                     <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
                         <span class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                            <i class="bi bi-person-search text-brand-600 text-sm"></i>
-                            <span>Pencarian Dosen</span>
+                            <i class="bi bi-funnel text-brand-600 text-sm"></i>
+                            <span>Filter &amp; Pencarian</span>
                         </span>
                         <div class="flex items-center gap-2">
                             <button type="button" 
-                                    x-show="calendarFilterDosen || dosenSearchQuery"
-                                    @click="clearDosenFilter()" 
+                                    x-show="calendarFilterDosen || calendarFilterRuangan || dosenSearchQuery"
+                                    @click="clearDosenFilter(); calendarFilterRuangan = ''; refetchCalendarEvents();" 
                                     class="text-[11px] text-brand-600 hover:text-brand-700 font-semibold transition flex items-center gap-0.5">
                                 <i class="bi bi-x"></i>
                                 <span>Reset</span>
@@ -907,6 +907,17 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Filter Ruangan:</label>
+                        <select x-model="calendarFilterRuangan" @change="refetchCalendarEvents()"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-brand-500 focus:bg-white transition shadow-2xs">
+                            <option value="">Semua Ruangan</option>
+                            @foreach($ruangans as $ruang)
+                                <option value="{{ $ruang }}">{{ $ruang }}</option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
                 
@@ -1101,20 +1112,26 @@
                         </div>
                     </div>
 
-                    <!-- Jadwal Terplot pada Hari Terpilih -->
+                    <!-- Jadwal Terplot pada Hari Terpilih / Tanggal Berikutnya -->
+                    @php
+                        $useUpcomingPanel = ($currentView === 'calendar' && isset($upcomingDay) && $upcomingDay !== null);
+                        $panelDay = $useUpcomingPanel ? $upcomingDay : $selectedDay;
+                        $panelJadwals = $useUpcomingPanel ? $upcomingJadwals : $jadwalsOnDate;
+                        $panelLabelPrefix = !empty($panelDay['is_upcoming']) ? 'Jadwal Berikutnya:' : 'Jadwal';
+                    @endphp
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider">
-                                Jadwal {{ $selectedDay['nama'] }} ({{ $selectedDay['short_date'] }}):
+                        <div class="flex items-center justify-between gap-2">
+                            <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider truncate">
+                                {{ $panelLabelPrefix }} {{ $panelDay['nama'] }} ({{ $panelDay['short_date'] }}):
                             </h4>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200">
-                                {{ count($jadwalsOnDate) }} Kegiatan
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 shrink-0">
+                                {{ count($panelJadwals) }} Kegiatan
                             </span>
                         </div>
 
-                        @if(count($jadwalsOnDate) > 0)
+                        @if(count($panelJadwals) > 0)
                             <div class="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                                @foreach($jadwalsOnDate as $jod)
+                                @foreach($panelJadwals as $jod)
                                     @php
                                         $dosenPendampingList = $jod->dosen_pendamping_details;
                                     @endphp
@@ -1140,7 +1157,7 @@
                             </div>
                         @else
                             <div class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-100">
-                                Tidak ada kegiatan terplot pada hari ini.
+                                {{ $useUpcomingPanel ? 'Belum ada jadwal mendatang yang terplot.' : 'Tidak ada kegiatan terplot pada hari ini.' }}
                             </div>
                         @endif
                     </div>
@@ -1253,6 +1270,7 @@
                 calendarFilterModul: '',
                 calendarFilterDosen: '',
                 calendarFilterKelompok: '',
+                calendarFilterRuangan: '',
 
                 dosenList: {!! json_encode($dosens->map(function($d) {
                     return [
@@ -1331,6 +1349,7 @@
                     this.calendarFilterModul = '';
                     this.calendarFilterDosen = '';
                     this.calendarFilterKelompok = '';
+                    this.calendarFilterRuangan = '';
                     this.dosenSearchQuery = '';
                     this.isDosenDropdownOpen = false;
                     this.refetchCalendarEvents();
@@ -1593,7 +1612,8 @@
                                 semester: '{{ $semesterFilter }}',
                                 modul_id: this.calendarFilterModul,
                                 dosen_id: this.calendarFilterDosen,
-                                kelompok: this.calendarFilterKelompok
+                                kelompok: this.calendarFilterKelompok,
+                                ruangan: this.calendarFilterRuangan
                             });
                             fetch(`/api/public-events?${params.toString()}`)
                                 .then(res => res.json())

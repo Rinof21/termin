@@ -51,6 +51,7 @@ class JadwalController extends Controller implements HasMiddleware
         // Modul yang tampil disesuaikan dengan tahun ajaran, semester, dan termin pada tanggal berjalan
         $moduls = AcademicContext::getModulsForDate($tanggal, $semesterFilter, $targetTermin);
         $dosens = Dosen::orderBy('nama')->get();
+        $ruangans = Ruangan::getFilterOptions();
         $kelompoks = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter, $activeTahunAjaran) {
                 $query->whereHas('modul', function ($q) use ($semesterFilter, $activeTahunAjaran) {
                     $q->where('tipe_semester', $semesterFilter);
@@ -69,6 +70,7 @@ class JadwalController extends Controller implements HasMiddleware
         return view('admin.jadwals.calendar', compact(
             'moduls',
             'dosens',
+            'ruangans',
             'kelompoks',
             'activeSemester',
             'semesterFilter',
@@ -87,6 +89,7 @@ class JadwalController extends Controller implements HasMiddleware
         $search = $request->query('search');
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
+        $ruangan = $request->query('ruangan');
         $tanggal = $request->query('tanggal');
         $activeSemester = AcademicContext::getActiveSemester();
         $semesterFilter = $request->query('semester', $activeSemester);
@@ -134,6 +137,9 @@ class JadwalController extends Controller implements HasMiddleware
             ->when($dosenId, function ($query, $dosenId) {
                 return $query->forDosen($dosenId);
             })
+            ->when($ruangan, function ($query, $ruangan) {
+                return $query->where('ruangan', $ruangan);
+            })
             ->when($tanggal, function ($query, $tanggal) {
                 return $query->whereDate('tanggal', $tanggal);
             })
@@ -145,9 +151,10 @@ class JadwalController extends Controller implements HasMiddleware
         $moduls = AcademicContext::getModulsForDate($tanggal, $semesterFilter);
 
         $dosens = Dosen::orderBy('nama')->get();
+        $ruangans = Ruangan::getFilterOptions();
 
         return view('admin.jadwals.index', compact(
-            'jadwals', 'moduls', 'dosens', 'search', 'modulId', 'dosenId', 'tanggal', 
+            'jadwals', 'moduls', 'dosens', 'ruangans', 'search', 'modulId', 'dosenId', 'ruangan', 'tanggal', 
             'activeSemester', 'semesterFilter', 'status', 'activeCount', 'trashCount'
         ));
     }
@@ -537,6 +544,7 @@ class JadwalController extends Controller implements HasMiddleware
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $kelompok = $request->query('kelompok');
+        $ruangan = $request->query('ruangan');
         $start = $request->query('start');
         $end = $request->query('end');
 
@@ -569,6 +577,9 @@ class JadwalController extends Controller implements HasMiddleware
             })
             ->when($kelompok, function ($query, $kelompok) {
                 return $query->where('kelompok', $kelompok);
+            })
+            ->when($ruangan, function ($query, $ruangan) {
+                return $query->where('ruangan', $ruangan);
             })
             ->get();
 

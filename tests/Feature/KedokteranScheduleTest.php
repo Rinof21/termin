@@ -1008,6 +1008,11 @@ class KedokteranScheduleTest extends TestCase
         $this->assertEquals('Semua', $response->viewData('semesterFilter'));
         $this->assertEquals(\Carbon\Carbon::today()->format('Y-m-d'), $response->viewData('calendarInitialDate'));
 
+        $upcomingDay = $response->viewData('upcomingDay');
+        $this->assertNotNull($upcomingDay);
+        $this->assertGreaterThanOrEqual(\Carbon\Carbon::today()->format('Y-m-d'), $upcomingDay['date']);
+        $response->assertDontSee('Jadwal Senin (02 Nov):', false);
+
         $modulGanjil = Modul::create([
             'kode' => 'PUB-GNJ',
             'nama' => 'Modul Uji Publik Ganjil',
@@ -1160,6 +1165,67 @@ class KedokteranScheduleTest extends TestCase
             if ($jadwal) {
                 $jadwal->forceDelete();
             }
+        }
+    }
+
+    public function test_ruangan_filter_on_admin_and_public_schedules(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $modul = Modul::first();
+        $this->assertNotNull($modul);
+
+        $jadwalA = Jadwal::create([
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Uji Filter Ruangan A',
+            'tipe_kegiatan' => 'Kuliah',
+            'ruangan' => 'Ruang Uji Alpha 101',
+            'tanggal' => '2027-01-19',
+            'jam_mulai' => '07:30',
+            'jam_selesai' => '08:20',
+        ]);
+        $jadwalB = Jadwal::create([
+            'modul_id' => $modul->id,
+            'nama_kuliah' => 'Uji Filter Ruangan B',
+            'tipe_kegiatan' => 'Kuliah',
+            'ruangan' => 'Ruang Uji Beta 202',
+            'tanggal' => '2027-01-19',
+            'jam_mulai' => '09:10',
+            'jam_selesai' => '10:00',
+        ]);
+
+        try {
+            // 1. Admin calendar view & events API
+            $this->actingAs($admin)->get('/dashboard')
+                ->assertStatus(200)
+                ->assertSee('Semua Ruangan')
+                ->assertSee('Ruang Uji Alpha 101');
+
+            $resAdminApi = $this->actingAs($admin)->getJson('/admin/jadwals/events?start=2027-01-18&end=2027-01-20&semester=Semua&ruangan=' . urlencode('Ruang Uji Alpha 101'));
+            $resAdminApi->assertStatus(200);
+            $titlesAdmin = collect($resAdminApi->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertTrue($titlesAdmin->contains('Uji Filter Ruangan A'));
+            $this->assertFalse($titlesAdmin->contains('Uji Filter Ruangan B'));
+
+            // 2. Admin table view
+            $this->actingAs($admin)->get('/admin/jadwals/table?semester=Semua&ruangan=' . urlencode('Ruang Uji Alpha 101'))
+                ->assertStatus(200)
+                ->assertSee('Uji Filter Ruangan A')
+                ->assertDontSee('Uji Filter Ruangan B');
+
+            // 3. Public portal view & events API
+            $this->get('/')
+                ->assertStatus(200)
+                ->assertSee('Semua Ruangan')
+                ->assertSee('Ruang Uji Beta 202');
+
+            $resPublicApi = $this->getJson('/api/public-events?start=2027-01-18&end=2027-01-20&semester=Semua&ruangan=' . urlencode('Ruang Uji Beta 202'));
+            $resPublicApi->assertStatus(200);
+            $titlesPublic = collect($resPublicApi->json())->pluck('extendedProps.nama_kuliah');
+            $this->assertFalse($titlesPublic->contains('Uji Filter Ruangan A'));
+            $this->assertTrue($titlesPublic->contains('Uji Filter Ruangan B'));
+        } finally {
+            $jadwalA->forceDelete();
+            $jadwalB->forceDelete();
         }
     }
 

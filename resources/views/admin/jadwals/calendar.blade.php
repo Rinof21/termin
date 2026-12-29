@@ -309,7 +309,7 @@
                     </span>
                     <div class="flex items-center gap-2">
                         <button type="button" 
-                                x-show="filterSemester !== 'Semua' || filterModul || filterDosen || filterKelompok || dosenSearchQuery" 
+                                x-show="filterSemester !== 'Semua' || filterModul || filterDosen || filterKelompok || filterRuangan || dosenSearchQuery" 
                                 @click="resetAllFilters()"
                                 class="text-[11px] font-semibold text-brand-600 hover:text-brand-800 transition">
                             Reset Filter
@@ -428,6 +428,18 @@
                                 @endforeach
                             </select>
                         </div>
+                    </div>
+
+                    <!-- Filter Ruangan -->
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Ruangan</label>
+                        <select x-model="filterRuangan" @change="refetchCalendar()"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                            <option value="">Semua Ruangan</option>
+                            @foreach($ruangans as $ruang)
+                                <option value="{{ $ruang }}">{{ $ruang }}</option>
+                            @endforeach
+                        </select>
                     </div>
 
                     <!-- Legenda Warna Modul -->
@@ -664,6 +676,7 @@
             filterModul: '',
             filterDosen: '',
             filterKelompok: '',
+            filterRuangan: '',
 
             modulsList: {!! json_encode($moduls->map(function($m) {
                 return [
@@ -748,6 +761,7 @@
                 this.filterModul = '';
                 this.filterDosen = '';
                 this.filterKelompok = '';
+                this.filterRuangan = '';
                 this.dosenSearchQuery = '';
                 this.isDosenDropdownOpen = false;
                 this.refreshModulesForCurrentDate();
@@ -982,6 +996,7 @@
                         if (self.filterModul) url.searchParams.append('modul_id', self.filterModul);
                         if (self.filterDosen) url.searchParams.append('dosen_id', self.filterDosen);
                         if (self.filterKelompok) url.searchParams.append('kelompok', self.filterKelompok);
+                        if (self.filterRuangan) url.searchParams.append('ruangan', self.filterRuangan);
 
                         fetch(url)
                             .then(response => response.json())

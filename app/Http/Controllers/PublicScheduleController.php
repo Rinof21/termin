@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Dosen;
 use App\Models\Jadwal;
 use App\Models\Modul;
+use App\Models\Ruangan;
 use App\Models\Semester;
 use App\Models\Setting;
 use App\Models\Termin;
@@ -187,6 +188,7 @@ class PublicScheduleController extends Controller
         $moduls = AcademicContext::getModulsForDate($selectedDate, $semesterFilter, $currentTermin);
         $allModulsList = Modul::with('terminModel')->orderBy('nama')->get();
         $dosens = Dosen::orderBy('nama')->get();
+        $ruangans = Ruangan::getFilterOptions();
         $kelompoks = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
                 $query->whereHas('modul', function ($q) use ($semesterFilter) {
                     $q->where('tipe_semester', $semesterFilter);
@@ -360,6 +362,50 @@ class PublicScheduleController extends Controller
             }
         }
 
+        // Jadwal untuk panel ringkasan kanan pada tampilan kalender:
+        // Utamakan jadwal hari ini; jika kosong, tampilkan tanggal jadwal berikutnya (bukan 02 Nov yang sudah lewat).
+        $upcomingDay = null;
+        $upcomingJadwals = collect();
+        if ($currentView === 'calendar' && !$request->filled('tanggal') && !$request->filled('termin_id') && !$request->filled('minggu') && !$request->filled('hari')) {
+            $nextScheduleDate = Jadwal::when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
+                    $query->whereHas('modul', function ($q) use ($semesterFilter) {
+                        $q->where('tipe_semester', $semesterFilter);
+                    });
+                })
+                ->whereDate('tanggal', '>=', $todayDateStr)
+                ->orderBy('tanggal')
+                ->value('tanggal');
+
+            if ($nextScheduleDate) {
+                $targetPanelDate = Carbon::parse($nextScheduleDate)->format('Y-m-d');
+                $upcomingJadwals = Jadwal::with(['modul', 'dosen', 'mataKuliah'])
+                    ->when($semesterFilter !== 'Semua', function ($query) use ($semesterFilter) {
+                        $query->whereHas('modul', function ($q) use ($semesterFilter) {
+                            $q->where('tipe_semester', $semesterFilter);
+                        });
+                    })
+                    ->whereDate('tanggal', $targetPanelDate)
+                    ->orderBy('jam_mulai')
+                    ->get();
+                $panelDateObj = Carbon::parse($targetPanelDate);
+                $upcomingDay = [
+                    'nama' => $panelDateObj->translatedFormat('l'),
+                    'short_date' => $panelDateObj->translatedFormat('d M'),
+                    'date' => $targetPanelDate,
+                    'is_today' => ($targetPanelDate === $todayDateStr),
+                    'is_upcoming' => ($targetPanelDate > $todayDateStr),
+                ];
+            } else {
+                $upcomingDay = [
+                    'nama' => $today->translatedFormat('l'),
+                    'short_date' => $today->translatedFormat('d M'),
+                    'date' => $todayDateStr,
+                    'is_today' => true,
+                    'is_upcoming' => false,
+                ];
+            }
+        }
+
         // Statistik singkat untuk portal publik
         $totalModulsCount = $moduls->count();
         $totalDosensCount = $dosens->count();
@@ -389,9 +435,12 @@ class PublicScheduleController extends Controller
             'timeSlots',
             'grid',
             'jadwalsOnDate',
+            'upcomingDay',
+            'upcomingJadwals',
             'moduls',
             'allModulsList',
             'dosens',
+            'ruangans',
             'kelompoks',
             'splitKelompok',
             'totalModulsCount',
@@ -412,6 +461,7 @@ class PublicScheduleController extends Controller
         $modulId = $request->query('modul_id');
         $dosenId = $request->query('dosen_id');
         $kelompok = $request->query('kelompok');
+        $ruangan = $request->query('ruangan');
         $start = $request->query('start');
         $end = $request->query('end');
 
@@ -435,6 +485,9 @@ class PublicScheduleController extends Controller
             })
             ->when($kelompok, function ($query, $kelompok) {
                 return $query->where('kelompok', $kelompok);
+            })
+            ->when($ruangan, function ($query, $ruangan) {
+                return $query->where('ruangan', $ruangan);
             })
             ->get();
 

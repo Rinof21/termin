@@ -172,6 +172,26 @@ class Ruangan extends Model
     }
 
     /**
+     * Daftar nama ruangan unik & terurut untuk filter jadwal (gabungan master aktif & riwayat jadwal).
+     */
+    public static function getFilterOptions(): Collection
+    {
+        $masterNames = static::aktif()->pluck('nama');
+        $jadwalNames = Jadwal::whereNotNull('ruangan')
+            ->where('ruangan', '!=', '')
+            ->distinct()
+            ->pluck('ruangan');
+
+        return $masterNames
+            ->merge($jadwalNames)
+            ->map(fn ($name) => trim((string) $name))
+            ->filter()
+            ->unique(fn ($name) => mb_strtolower($name))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
+    /**
      * Format label badge tipe ruangan.
      */
     public function getBadgeClassAttribute(): string

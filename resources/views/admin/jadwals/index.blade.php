@@ -93,7 +93,7 @@
 
     <!-- Filter & Pencarian -->
     <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-        <form method="GET" action="{{ route('admin.jadwals.table') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <form method="GET" action="{{ route('admin.jadwals.table') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
             <input type="hidden" name="status" value="{{ $status ?? 'active' }}">
             <input type="hidden" name="semester" value="{{ $semesterFilter ?? $activeSemester }}">
 
@@ -143,11 +143,24 @@
                 </select>
             </div>
 
+            <!-- Filter Ruangan -->
+            <div>
+                <select name="ruangan" onchange="this.form.submit()"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-brand-500 focus:bg-white transition">
+                    <option value="">Semua Ruangan</option>
+                    @foreach($ruangans as $ruang)
+                        <option value="{{ $ruang }}" {{ ($ruangan ?? '') === $ruang ? 'selected' : '' }}>
+                            {{ $ruang }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
             <!-- Filter Tanggal & Reset -->
             <div class="flex items-center gap-2">
                 <input type="date" name="tanggal" value="{{ $tanggal }}" onchange="this.form.submit()"
                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-brand-500 focus:bg-white transition">
-                @if($search || $modulId || $dosenId || $tanggal)
+                @if($search || $modulId || $dosenId || ($ruangan ?? '') || $tanggal)
                     <a href="{{ route('admin.jadwals.table') }}" 
                        class="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition"
                        title="Reset Filter">
