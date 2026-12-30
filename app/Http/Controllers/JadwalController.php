@@ -11,6 +11,7 @@ use App\Models\Ruangan;
 use App\Models\Semester;
 use App\Models\Setting;
 use App\Models\Termin;
+use App\Models\TipeKegiatan;
 use App\Support\AcademicContext;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -172,6 +173,8 @@ class JadwalController extends Controller implements HasMiddleware
         $terminId = $request->query('termin_id');
         // Default tercentang: Pisah kolom per kelompok A.1 / A.2
         $splitKelompok = $request->boolean('split_kelompok', true);
+        // Sembunyikan kolom modul/kelompok yang tidak memiliki jadwal pada hari terpilih
+        $hideEmpty = $request->boolean('hide_empty', false);
 
         $daySlugMap = [
             Carbon::MONDAY => 'senin',
@@ -504,6 +507,38 @@ class JadwalController extends Controller implements HasMiddleware
             }
         }
 
+        // Hitung & saring kolom kosong jika opsi Sembunyikan Jadwal Kosong aktif
+        $hiddenEmptyCount = 0;
+        if ($hideEmpty && !empty($columns)) {
+            $activeColIndices = [];
+            for ($c = 0; $c < $numCols; $c++) {
+                $hasContent = false;
+                for ($s = 0; $s < $numSlots; $s++) {
+                    $cellType = $grid[$s][$c]['type'] ?? 'empty';
+                    if ($cellType === 'event' || $cellType === 'spanned') {
+                        $hasContent = true;
+                        break;
+                    }
+                }
+                if ($hasContent) {
+                    $activeColIndices[] = $c;
+                } else {
+                    $hiddenEmptyCount++;
+                }
+            }
+
+            $filteredColumns = [];
+            $filteredGrid = [];
+            foreach ($activeColIndices as $newIdx => $oldIdx) {
+                $filteredColumns[$newIdx] = $columns[$oldIdx];
+                for ($s = 0; $s < $numSlots; $s++) {
+                    $filteredGrid[$s][$newIdx] = $grid[$s][$oldIdx];
+                }
+            }
+            $columns = $filteredColumns;
+            $grid = $filteredGrid;
+        }
+
         $dosens = Dosen::orderBy('nama')->get();
 
         return view('admin.jadwals.matrix', compact(
@@ -524,7 +559,9 @@ class JadwalController extends Controller implements HasMiddleware
             'jadwalsOnDate',
             'moduls',
             'dosens',
-            'splitKelompok'
+            'splitKelompok',
+            'hideEmpty',
+            'hiddenEmptyCount'
         ));
     }
 
@@ -880,15 +917,7 @@ class JadwalController extends Controller implements HasMiddleware
             'from_matrix' => $request->has('tanggal') || $request->has('sesi') || $request->has('jam_mulai'),
         ];
 
-        $tipeKegiatan = [
-            'Kuliah',
-            'Praktikum',
-            'Diskusi Kelompok (DK)',
-            'Pleno',
-            'Team-Based Learning (TBL)',
-            'Ujian/Formatif',
-            'Keterampilan Klinis (FCP)',
-        ];
+        $tipeKegiatan = TipeKegiatan::getOptions();
 
         $modulMataKuliahMap = $moduls->mapWithKeys(function ($m) {
             return [
@@ -1285,15 +1314,7 @@ class JadwalController extends Controller implements HasMiddleware
         $dosens = Dosen::orderBy('nama')->get();
         $slotJam = self::getSlotJam();
 
-        $tipeKegiatan = [
-            'Kuliah',
-            'Praktikum',
-            'Diskusi Kelompok (DK)',
-            'Pleno',
-            'Team-Based Learning (TBL)',
-            'Ujian/Formatif',
-            'Keterampilan Klinis (FCP)',
-        ];
+        $tipeKegiatan = TipeKegiatan::getOptions($jadwal->tipe_kegiatan);
 
         $modulMataKuliahMap = $moduls->mapWithKeys(function ($m) {
             return [

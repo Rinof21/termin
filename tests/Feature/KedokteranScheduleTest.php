@@ -1372,13 +1372,28 @@ class KedokteranScheduleTest extends TestCase
             $this->assertTrue($defaultKodes->contains('EMP-ISI'));
             $this->assertTrue($defaultKodes->contains('EMP-KSG'));
 
-            // Saat hide_empty=1, kolom tanpa jadwal disembunyikan
+            // Saat hide_empty=1 di publik, kolom tanpa jadwal disembunyikan
             $resHide = $this->get('/?view=matrix&tanggal=2027-01-08&semester=Semua&hide_empty=1');
             $resHide->assertStatus(200);
             $hideKodes = collect($resHide->viewData('columns'))->pluck('kode');
             $this->assertTrue($hideKodes->contains('EMP-ISI'));
             $this->assertFalse($hideKodes->contains('EMP-KSG'));
             $this->assertGreaterThanOrEqual(1, $resHide->viewData('hiddenEmptyCount'));
+
+            // Cek juga pada Matriks Admin
+            $admin = User::where('email', 'admin@admin.com')->first();
+            $resAdminDefault = $this->actingAs($admin)->get('/admin/jadwals/matrix?tanggal=2027-01-08&semester=Genap');
+            $resAdminDefault->assertStatus(200)->assertSee('Sembunyikan Jadwal Kosong');
+            $adminDefaultKodes = collect($resAdminDefault->viewData('columns'))->pluck('kode');
+            $this->assertTrue($adminDefaultKodes->contains('EMP-ISI'));
+            $this->assertTrue($adminDefaultKodes->contains('EMP-KSG'));
+
+            $resAdminHide = $this->actingAs($admin)->get('/admin/jadwals/matrix?tanggal=2027-01-08&semester=Genap&hide_empty=1');
+            $resAdminHide->assertStatus(200);
+            $adminHideKodes = collect($resAdminHide->viewData('columns'))->pluck('kode');
+            $this->assertTrue($adminHideKodes->contains('EMP-ISI'));
+            $this->assertFalse($adminHideKodes->contains('EMP-KSG'));
+            $this->assertGreaterThanOrEqual(1, $resAdminHide->viewData('hiddenEmptyCount'));
         } finally {
             $jadwal->forceDelete();
             $modulIsi->delete();

@@ -16,6 +16,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\RuanganController;
 use App\Http\Controllers\SemesterController;
 use App\Http\Controllers\TerminController;
+use App\Http\Controllers\TipeKegiatanController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -106,6 +107,9 @@ Route::middleware('auth')->group(function () {
         // Data Ruangan (Master Ruang Kuliah & Laboratorium FK)
         Route::post('ruangans/bulk-delete', [RuanganController::class, 'bulkDelete'])->name('ruangans.bulk-delete');
         Route::resource('ruangans', RuanganController::class);
+
+        // Master Tipe / Bentuk Kegiatan Perkuliahan
+        Route::resource('tipe-kegiatans', TipeKegiatanController::class)->except(['show']);
 
         // Informasi Roadmap Pengembangan & Changelog Fitur
         Route::get('roadmap', [RoadmapController::class, 'index'])->name('roadmap.index');

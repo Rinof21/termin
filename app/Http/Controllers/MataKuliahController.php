@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Dosen;
 use App\Models\MataKuliah;
 use App\Models\Modul;
+use App\Models\TipeKegiatan;
 use Illuminate\Http\Request;
 
 class MataKuliahController extends Controller
@@ -35,15 +36,7 @@ class MataKuliahController extends Controller
 
         $dosens = Dosen::orderBy('nama')->get();
 
-        $tipeKegiatan = [
-            'Kuliah',
-            'Praktikum',
-            'Diskusi Kelompok (DK)',
-            'Pleno',
-            'Team-Based Learning (TBL)',
-            'Ujian/Formatif',
-            'Keterampilan Klinis (FCP)',
-        ];
+        $tipeKegiatan = TipeKegiatan::getOptions();
 
         return view('admin.mata_kuliahs.index', compact('modul', 'mataKuliahs', 'dosens', 'tipeKegiatan', 'search', 'tipe'));
     }
@@ -54,15 +47,7 @@ class MataKuliahController extends Controller
     public function create(Modul $modul)
     {
         $dosens = Dosen::orderBy('nama')->get();
-        $tipeKegiatan = [
-            'Kuliah',
-            'Praktikum',
-            'Diskusi Kelompok (DK)',
-            'Pleno',
-            'Team-Based Learning (TBL)',
-            'Ujian/Formatif',
-            'Keterampilan Klinis (FCP)',
-        ];
+        $tipeKegiatan = TipeKegiatan::getOptions();
 
         return view('admin.mata_kuliahs.create', compact('modul', 'dosens', 'tipeKegiatan'));
     }
@@ -99,15 +84,7 @@ class MataKuliahController extends Controller
     public function edit(Modul $modul, MataKuliah $mataKuliah)
     {
         $dosens = Dosen::orderBy('nama')->get();
-        $tipeKegiatan = [
-            'Kuliah',
-            'Praktikum',
-            'Diskusi Kelompok (DK)',
-            'Pleno',
-            'Team-Based Learning (TBL)',
-            'Ujian/Formatif',
-            'Keterampilan Klinis (FCP)',
-        ];
+        $tipeKegiatan = TipeKegiatan::getOptions($mataKuliah->tipe_kegiatan);
 
         return view('admin.mata_kuliahs.edit', compact('modul', 'mataKuliah', 'dosens', 'tipeKegiatan'));
     }

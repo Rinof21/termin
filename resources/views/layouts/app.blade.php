@@ -183,6 +183,13 @@
                             <i class="bi bi-door-open text-lg {{ request()->routeIs('admin.ruangans.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
                             <span class="flex-1">Data Ruangan</span>
                         </a>
+
+                        <!-- Tipe Kegiatan -->
+                        <a href="{{ route('admin.tipe-kegiatans.index') }}" 
+                           class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition {{ request()->routeIs('admin.tipe-kegiatans.*') ? 'bg-brand-50 text-brand-700 font-semibold shadow-xs' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                            <i class="bi bi-tags text-lg {{ request()->routeIs('admin.tipe-kegiatans.*') ? 'text-brand-600' : 'text-slate-400' }}"></i>
+                            <span class="flex-1">Tipe Kegiatan</span>
+                        </a>
                     </nav>
                 </div>
 

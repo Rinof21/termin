@@ -463,8 +463,8 @@
                         </div>
 
                         <!-- Toolbar Pemilihan Hari (Senin - Sabtu) & Opsi Tampilan -->
-                        <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 flex-wrap sm:flex-nowrap">
+                        <div class="pt-3 border-t border-slate-100 flex flex-col gap-2.5">
+                            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar touch-scroll flex-nowrap w-full">
                                 <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 shrink-0">HARI:</span>
                                 @foreach($days as $d)
                                     @php
@@ -475,7 +475,7 @@
                                         );
                                     @endphp
                                     <a href="{{ route('home', $dayLinkParams) }}" 
-                                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition relative {{ $selectedDay['slug'] === $d['slug'] ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
+                                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition relative shrink-0 {{ $selectedDay['slug'] === $d['slug'] ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
                                         <span>{{ $d['nama'] }}</span>
                                         <span class="text-[10px] opacity-75 font-normal">({{ $d['short_date'] }})</span>
                                         @if(!empty($d['is_today']))
@@ -502,7 +502,7 @@
                             </div>
 
                             <!-- Opsi Toggle Pisah Kelompok A.1/A.2, Sembunyikan Kolom Kosong & Lebar Tampilan -->
-                            <div class="flex items-center gap-3 shrink-0 flex-wrap">
+                            <div class="flex items-center justify-between gap-3 flex-wrap pt-2 border-t border-slate-100">
                                 <form method="GET" action="{{ route('home') }}" class="flex items-center gap-3 flex-wrap">
                                     <input type="hidden" name="view" value="matrix">
                                     @if($currentTermin)
@@ -530,7 +530,7 @@
                                 </form>
 
                                 <button type="button" @click="toggleRightPanel()"
-                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs"
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs shrink-0"
                                         :class="!showRightPanel ? 'bg-brand-50 border-brand-300 text-brand-700 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'"
                                         :title="showRightPanel ? 'Sembunyikan panel samping kanan agar tampilan lebih luas' : 'Tampilkan panel samping kanan'">
                                     <i class="bi" :class="showRightPanel ? 'bi-arrows-angle-expand text-slate-500' : 'bi-arrows-angle-contract text-brand-600'"></i>
@@ -1141,11 +1141,16 @@
                         }
                     @endphp
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
-                        <div class="flex items-center justify-between gap-2">
-                            <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider truncate">
-                                {{ $panelLabelPrefix }} {{ $panelDay['nama'] }} ({{ $panelDay['short_date'] }})
-                            </h4>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $useUpcomingPanel && !empty($panelDay['is_today']) && count($panelJadwals) > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-brand-50 text-brand-700 border border-brand-200' }} shrink-0">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 leading-tight">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider {{ $useUpcomingPanel && !empty($panelDay['is_today']) ? 'text-emerald-600' : 'text-slate-400' }}">
+                                    {{ $panelLabelPrefix }}
+                                </span>
+                                <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider mt-0.5">
+                                    {{ $panelDay['nama'] }} ({{ $panelDay['short_date'] }})
+                                </h4>
+                            </div>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $useUpcomingPanel && !empty($panelDay['is_today']) && count($panelJadwals) > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-brand-50 text-brand-700 border border-brand-200' }} shrink-0 mt-0.5">
                                 {{ count($panelJadwals) }} Kegiatan
                             </span>
                         </div>

@@ -12,7 +12,7 @@
 @php
     $matrixReturnUrl = route('admin.jadwals.matrix', array_merge(
         ['tanggal' => $selectedDate],
-        request()->only(['termin_id', 'semester', 'split_kelompok'])
+        request()->only(['termin_id', 'semester', 'split_kelompok', 'hide_empty'])
     ));
 @endphp
 <style>
@@ -183,7 +183,7 @@
 
                     <!-- Opsi Toggle Pisah Kelompok A.1/A.2, Edit Move & Toggle Lebar Matriks -->
                     <div class="flex items-center justify-between gap-3 flex-wrap pt-2 border-t border-slate-100">
-                        <form method="GET" action="{{ route('admin.jadwals.matrix') }}" class="flex items-center gap-2">
+                        <form method="GET" action="{{ route('admin.jadwals.matrix') }}" class="flex items-center gap-3 flex-wrap">
                             <input type="hidden" name="semester" value="{{ $semesterFilter }}">
                             @if($currentTermin)
                                 <input type="hidden" name="termin_id" value="{{ $currentTermin->id }}">
@@ -196,6 +196,13 @@
                                        onchange="this.form.submit()"
                                        class="w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500">
                                 <span>Pisah Kolom (A.1 / A.2)</span>
+                            </label>
+                            <input type="hidden" name="hide_empty" value="0">
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer select-none">
+                                <input type="checkbox" name="hide_empty" value="1" {{ !empty($hideEmpty) ? 'checked' : '' }} 
+                                       onchange="this.form.submit()"
+                                       class="w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500">
+                                <span>Sembunyikan Jadwal Kosong</span>
                             </label>
                         </form>
 
@@ -273,6 +280,13 @@
                 </div>
 
                 <!-- Tabel Grid Matriks -->
+                @if(count($columns) === 0 && !empty($hideEmpty))
+                    <div class="p-10 text-center text-sm text-slate-500">
+                        <i class="bi bi-calendar-x text-3xl text-slate-300 block mb-2"></i>
+                        <p class="font-semibold text-slate-700">Tidak ada jadwal terplot pada hari ini.</p>
+                        <p class="text-xs text-slate-400 mt-1">Semua kolom kosong disembunyikan. Lepas centang <strong>Sembunyikan Jadwal Kosong</strong> untuk menampilkan slot kosong dan menambah plot.</p>
+                    </div>
+                @else
                 <div class="overflow-x-auto">
                     <table class="matrix-table text-left border-collapse">
                         <thead>
@@ -469,6 +483,7 @@
                         </tbody>
                     </table>
                 </div>
+                @endif
 
                 <!-- Footer Tab Minggu -->
                 <div class="bg-slate-100 border-t border-slate-200 px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
@@ -488,7 +503,12 @@
 
                     <div class="flex items-center gap-2 text-xs text-slate-500">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                        <span>Total {{ count($columns) }} Kolom Terplot &bull; 9 Sesi Standar</span>
+                        <span>
+                            Total {{ count($columns) }} Kolom Terplot &bull; 9 Sesi Standar
+                            @if(!empty($hideEmpty) && !empty($hiddenEmptyCount))
+                                <span class="text-slate-400">({{ $hiddenEmptyCount }} kosong disembunyikan)</span>
+                            @endif
+                        </span>
                     </div>
                 </div>
             </div>
