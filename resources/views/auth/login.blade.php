@@ -4,10 +4,10 @@
 <div class="w-full max-w-md">
     <!-- Brand Logo & Header -->
     <div class="text-center mb-8">
-        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-500/30 mb-3">
-            <i class="bi bi-shield-lock-fill text-2xl"></i>
+        <div class="inline-flex items-center justify-center bg-white rounded-2xl px-6 py-3 shadow-sm border border-slate-200/70 mb-3">
+            <img src="{{ asset('images/sinaps-logo.jpeg') }}" alt="SINAPS" class="h-14 w-auto object-contain">
         </div>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">SINAPS</h1>
+        <h1 class="sr-only">SINAPS</h1>
         <p class="text-xs text-slate-500 mt-1">Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi</p>
     </div>
 

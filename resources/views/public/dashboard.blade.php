@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Jadwal Perkuliahan S1 Kedokteran - SINAPS</title>
+    <link rel="icon" type="image/jpeg" href="{{ asset('images/sinaps-logo.jpeg') }}">
     
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -313,19 +314,14 @@
                 
                 <!-- Brand / Logo Portal -->
                 <div class="flex items-center gap-3 shrink-0">
-                    <a href="{{ route('home') }}" class="flex items-center gap-2.5">
-                        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-700 to-indigo-500 text-white flex items-center justify-center font-black text-lg shadow-sm shadow-brand-500/20">
-                            <i class="bi bi-shield-check"></i>
+                    <a href="{{ route('home') }}" class="flex flex-col leading-tight">
+                        <div class="flex items-center gap-2">
+                            <img src="{{ asset('images/sinaps-logo.jpeg') }}" alt="SINAPS" class="h-8 sm:h-9 w-auto object-contain object-left mix-blend-multiply">
+                            <span class="text-[10px] bg-brand-100 text-brand-800 font-extrabold px-2 py-0.5 rounded-full border border-brand-200">
+                                S1 KEDOKTERAN
+                            </span>
                         </div>
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <span class="font-black text-slate-900 tracking-tight text-base sm:text-lg">SINAPS</span>
-                                <span class="text-[10px] bg-brand-100 text-brand-800 font-extrabold px-2 py-0.5 rounded-full border border-brand-200">
-                                    S1 KEDOKTERAN
-                                </span>
-                            </div>
-                            <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi</p>
-                        </div>
+                        <p class="text-[10px] text-slate-500 font-medium hidden sm:block mt-0.5">Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi</p>
                     </a>
                 </div>
 
@@ -1178,10 +1174,8 @@
     <footer class="bg-white border-t border-slate-200/80 py-5 text-center text-xs text-slate-500 no-print mt-auto">
         <div class="w-full px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div class="flex items-center gap-2">
-                <div class="w-6 h-6 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold text-xs">
-                    <i class="bi bi-shield-check"></i>
-                </div>
-                <span class="font-bold text-slate-800">SINAPS FK</span> &bull; 
+                <img src="{{ asset('images/sinaps-logo.jpeg') }}" alt="SINAPS" class="h-6 w-auto object-contain mix-blend-multiply">
+                <span class="font-bold text-slate-800">FK</span> &bull; 
                 <span>Sistem Integrasi Akademik, Perencanaan, dan Sistem Evaluasi &bull; S1 Kedokteran</span>
             </div>
             <div>

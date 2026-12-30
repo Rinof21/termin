@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Dashboard' }} - SINAPS</title>
+    <link rel="icon" type="image/jpeg" href="{{ asset('images/sinaps-logo.jpeg') }}">
 
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -92,14 +93,9 @@
             <div class="w-64 flex flex-col h-full shrink-0">
                 <!-- Logo & Nama Aplikasi -->
                 <div class="h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
-                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5">
-                        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md shadow-brand-500/20 font-bold text-lg">
-                            <i class="bi bi-shield-check"></i>
-                        </div>
-                        <div class="leading-tight">
-                            <span class="font-bold text-slate-900 text-base tracking-tight">SINAPS</span>
-                            <span class="block text-[10px] uppercase font-semibold text-brand-600 tracking-wider">Panel Admin</span>
-                        </div>
+                    <a href="{{ route('dashboard') }}" class="flex flex-col leading-tight min-w-0">
+                        <img src="{{ asset('images/sinaps-logo.jpeg') }}" alt="SINAPS" class="h-8 w-auto object-contain object-left mix-blend-multiply">
+                        <span class="text-[9px] uppercase font-semibold text-teal-700 tracking-wider mt-0.5">Panel Admin</span>
                     </a>
                     <!-- Tombol Tutup Mobile & Sembunyikan Desktop -->
                     <button type="button" @click="toggleSidebar()" 
