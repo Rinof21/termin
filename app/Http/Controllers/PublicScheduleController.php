@@ -32,6 +32,8 @@ class PublicScheduleController extends Controller
         $terminId = $request->query('termin_id');
         // Default tercentang: Pisah kolom per kelompok A.1 / A.2
         $splitKelompok = $request->boolean('split_kelompok', true);
+        // Sembunyikan kolom modul/kelompok yang tidak memiliki jadwal pada hari terpilih
+        $hideEmpty = $request->boolean('hide_empty', false);
 
         $today = Carbon::today();
         $todayDateStr = $today->format('Y-m-d');
@@ -362,6 +364,38 @@ class PublicScheduleController extends Controller
             }
         }
 
+        // Hitung jumlah kolom kosong & saring jika opsi Sembunyikan Kolom Kosong aktif
+        $hiddenEmptyCount = 0;
+        if ($hideEmpty && !empty($columns)) {
+            $activeColIndices = [];
+            for ($c = 0; $c < $numCols; $c++) {
+                $hasContent = false;
+                for ($s = 0; $s < $numSlots; $s++) {
+                    $cellType = $grid[$s][$c]['type'] ?? 'empty';
+                    if ($cellType === 'event' || $cellType === 'spanned') {
+                        $hasContent = true;
+                        break;
+                    }
+                }
+                if ($hasContent) {
+                    $activeColIndices[] = $c;
+                } else {
+                    $hiddenEmptyCount++;
+                }
+            }
+
+            $filteredColumns = [];
+            $filteredGrid = [];
+            foreach ($activeColIndices as $newIdx => $oldIdx) {
+                $filteredColumns[$newIdx] = $columns[$oldIdx];
+                for ($s = 0; $s < $numSlots; $s++) {
+                    $filteredGrid[$s][$newIdx] = $grid[$s][$oldIdx];
+                }
+            }
+            $columns = $filteredColumns;
+            $grid = $filteredGrid;
+        }
+
         // Jadwal untuk panel ringkasan kanan pada tampilan kalender:
         // Selalu utamakan jadwal hari ini (WIB); jika kosong, tampilkan tanggal jadwal terdekat berikutnya.
         $upcomingDay = null;
@@ -462,6 +496,8 @@ class PublicScheduleController extends Controller
             'ruangans',
             'kelompoks',
             'splitKelompok',
+            'hideEmpty',
+            'hiddenEmptyCount',
             'totalModulsCount',
             'totalDosensCount',
             'totalJadwalsCount'

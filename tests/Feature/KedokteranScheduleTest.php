@@ -1330,6 +1330,62 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_public_matrix_hide_empty_columns(): void
+    {
+        $terminJan = Termin::where('tipe_semester', 'Genap')
+            ->whereDate('tanggal_mulai', '<=', '2027-01-08')
+            ->whereDate('tanggal_selesai', '>=', '2027-01-08')
+            ->first();
+        $this->assertNotNull($terminJan);
+
+        $modulIsi = Modul::create([
+            'kode' => 'EMP-ISI',
+            'nama' => 'Modul Uji Berisi',
+            'warna' => '#2563eb',
+            'tipe_semester' => 'Genap',
+            'tahun_ajaran' => '2026/2027',
+            'termin' => 'Termin ' . $terminJan->nomor,
+        ]);
+        $modulKosong = Modul::create([
+            'kode' => 'EMP-KSG',
+            'nama' => 'Modul Uji Kosong',
+            'warna' => '#16a34a',
+            'tipe_semester' => 'Genap',
+            'tahun_ajaran' => '2026/2027',
+            'termin' => 'Termin ' . $terminJan->nomor,
+        ]);
+        $jadwal = Jadwal::create([
+            'modul_id' => $modulIsi->id,
+            'nama_kuliah' => 'Uji Kolom Terisi',
+            'tipe_kegiatan' => 'Kuliah',
+            'tanggal' => '2027-01-08',
+            'jam_mulai' => '07:30',
+            'jam_selesai' => '08:20',
+        ]);
+
+        try {
+            // Default menampilkan kedua kolom + checkbox Sembunyikan Jadwal Kosong
+            $resDefault = $this->get('/?view=matrix&tanggal=2027-01-08&semester=Semua');
+            $resDefault->assertStatus(200);
+            $resDefault->assertSee('Sembunyikan Jadwal Kosong');
+            $defaultKodes = collect($resDefault->viewData('columns'))->pluck('kode');
+            $this->assertTrue($defaultKodes->contains('EMP-ISI'));
+            $this->assertTrue($defaultKodes->contains('EMP-KSG'));
+
+            // Saat hide_empty=1, kolom tanpa jadwal disembunyikan
+            $resHide = $this->get('/?view=matrix&tanggal=2027-01-08&semester=Semua&hide_empty=1');
+            $resHide->assertStatus(200);
+            $hideKodes = collect($resHide->viewData('columns'))->pluck('kode');
+            $this->assertTrue($hideKodes->contains('EMP-ISI'));
+            $this->assertFalse($hideKodes->contains('EMP-KSG'));
+            $this->assertGreaterThanOrEqual(1, $resHide->viewData('hiddenEmptyCount'));
+        } finally {
+            $jadwal->forceDelete();
+            $modulIsi->delete();
+            $modulKosong->delete();
+        }
+    }
+
     public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();

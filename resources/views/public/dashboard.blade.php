@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Jadwal Perkuliahan S1 Kedokteran - SINAPS</title>
-    <link rel="icon" type="image/jpeg" href="{{ asset('images/sinaps-logo.jpeg') }}">
+    <link rel="icon" type="image/jpeg" href="{{ asset('images/sinaps-logo-fav.jpeg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/sinaps-logo-fav.jpeg') }}">
     
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -500,9 +501,9 @@
                                 </a>
                             </div>
 
-                            <!-- Opsi Toggle Pisah Kelompok A.1/A.2 & Lebar Tampilan -->
-                            <div class="flex items-center gap-3 shrink-0">
-                                <form method="GET" action="{{ route('home') }}" class="flex items-center gap-2">
+                            <!-- Opsi Toggle Pisah Kelompok A.1/A.2, Sembunyikan Kolom Kosong & Lebar Tampilan -->
+                            <div class="flex items-center gap-3 shrink-0 flex-wrap">
+                                <form method="GET" action="{{ route('home') }}" class="flex items-center gap-3 flex-wrap">
                                     <input type="hidden" name="view" value="matrix">
                                     @if($currentTermin)
                                         <input type="hidden" name="termin_id" value="{{ $currentTermin->id }}">
@@ -513,11 +514,18 @@
                                     <input type="hidden" name="minggu" value="{{ $mingguNomor }}">
                                     <input type="hidden" name="hari" value="{{ $selectedDay['slug'] }}">
                                     <input type="hidden" name="split_kelompok" value="0">
-                                    <label class="inline-flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer">
+                                    <label class="inline-flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer select-none">
                                         <input type="checkbox" name="split_kelompok" value="1" {{ $splitKelompok ? 'checked' : '' }} 
                                                onchange="this.form.submit()"
                                                class="w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500">
                                         <span>Pisah Kolom (A.1 / A.2)</span>
+                                    </label>
+                                    <input type="hidden" name="hide_empty" value="0">
+                                    <label class="inline-flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer select-none">
+                                        <input type="checkbox" name="hide_empty" value="1" {{ !empty($hideEmpty) ? 'checked' : '' }} 
+                                               onchange="this.form.submit()"
+                                               class="w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500">
+                                        <span>Sembunyikan Jadwal Kosong</span>
                                     </label>
                                 </form>
 
@@ -591,6 +599,13 @@
                         </div>
 
                         <!-- Tabel Grid Matriks -->
+                        @if(count($columns) === 0 && !empty($hideEmpty))
+                            <div class="p-10 text-center text-sm text-slate-500">
+                                <i class="bi bi-calendar-x text-3xl text-slate-300 block mb-2"></i>
+                                <p class="font-semibold text-slate-700">Tidak ada jadwal terplot pada hari ini.</p>
+                                <p class="text-xs text-slate-400 mt-1">Semua kolom kosong disembunyikan.</p>
+                            </div>
+                        @else
                         <div class="overflow-x-auto">
                             <table class="matrix-table text-left border-collapse">
                                 <thead>
@@ -758,6 +773,7 @@
                                 </tbody>
                             </table>
                         </div>
+                        @endif
 
                         <!-- Footer Tab Minggu -->
                         <div class="bg-slate-100 border-t border-slate-200 px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
@@ -784,7 +800,12 @@
 
                             <div class="flex items-center gap-2 text-xs text-slate-500">
                                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                                <span>Total {{ count($columns) }} Kolom &bull; 9 Sesi Standar</span>
+                                <span>
+                                    Total {{ count($columns) }} Kolom &bull; 9 Sesi Standar
+                                    @if(!empty($hideEmpty) && !empty($hiddenEmptyCount))
+                                        <span class="text-slate-400">({{ $hiddenEmptyCount }} kosong disembunyikan)</span>
+                                    @endif
+                                </span>
                             </div>
                         </div>
                     </div>
