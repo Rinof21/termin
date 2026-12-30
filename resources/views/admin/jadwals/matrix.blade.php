@@ -423,6 +423,7 @@
                                                 $createSlotUrl = route('admin.jadwals.create', [
                                                     'modul_id' => $m ? $m->id : '',
                                                     'tanggal' => $selectedDate,
+                                                    'semester' => $semesterFilter,
                                                     'jam_mulai' => $slot['mulai'],
                                                     'jam_selesai' => $slot['selesai'],
                                                     'kelompok' => $grp,

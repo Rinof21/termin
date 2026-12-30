@@ -1520,6 +1520,34 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_plot_create_form_preselects_module_across_semester_filter(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $modulGenap = Modul::create([
+            'kode' => 'PLT-GNP',
+            'nama' => 'Modul Plot Genap Uji',
+            'warna' => '#2563eb',
+            'tipe_semester' => 'Genap',
+            'tahun_ajaran' => '2026/2027',
+            'termin' => 'Termin 1',
+        ]);
+
+        try {
+            // Sesi admin berada di Ganjil, tetapi klik Plot pada modul Genap di 2027-01-12
+            $res = $this->actingAs($admin)
+                ->withSession(['admin_filter_semester' => 'Ganjil', 'admin_filter_tahun_semester' => '2026.1'])
+                ->get("/admin/jadwals/create?modul_id={$modulGenap->id}&tanggal=2027-01-12&jam_mulai=08:20&jam_selesai=09:10&sesi=2");
+
+            $res->assertStatus(200);
+            $moduls = $res->viewData('moduls');
+            $this->assertTrue($moduls->contains('id', $modulGenap->id));
+            $res->assertSee('value="' . $modulGenap->id . '" selected', false);
+            $res->assertSee('Modul Plot Genap Uji');
+        } finally {
+            $modulGenap->delete();
+        }
+    }
+
     public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();

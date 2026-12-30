@@ -769,18 +769,24 @@ class JadwalController extends Controller implements HasMiddleware
         $tanggal = $request->query('tanggal', \Carbon\Carbon::today()->format('Y-m-d'));
         $tahunAjaran = AcademicContext::getTahunAjaranForDate($tanggal) ?: AcademicContext::getActiveTahunAjaran();
         
-        // Prioritas semester: dari query string eksplisit ?semester=, atau semester aktif di sistem
-        $activeSemester = $request->query('semester') ?: AcademicContext::getActiveSemester();
+        // Prioritas semester: dari query string eksplisit ?semester=, atau dari modul yang di-plot, atau tanggal, lalu semester aktif sistem
+        $activeSemester = $request->query('semester')
+            ?: ($request->filled('tanggal') ? AcademicContext::getSemesterTipeForDate($tanggal) : null)
+            ?: AcademicContext::getActiveSemester();
 
         $presetModulId = $request->query('modul_id');
-        if ($presetModulId && ($pm = Modul::find($presetModulId))) {
-            if ($pm->tahun_ajaran) {
-                $tahunAjaran = $pm->tahun_ajaran;
+        $presetModul = $presetModulId ? Modul::with(['terminModel', 'mataKuliahs' => function ($q) {
+            $q->orderBy('nama');
+        }])->find($presetModulId) : null;
+
+        if ($presetModul) {
+            if ($presetModul->tahun_ajaran) {
+                $tahunAjaran = $presetModul->tahun_ajaran;
             }
-            if ($request->has('semester')) {
+            if ($request->filled('semester')) {
                 $activeSemester = $request->query('semester');
-            } elseif ($pm->tipe_semester === $activeSemester) {
-                $activeSemester = $pm->tipe_semester;
+            } elseif ($presetModul->tipe_semester) {
+                $activeSemester = $presetModul->tipe_semester;
             }
         }
 
@@ -810,6 +816,12 @@ class JadwalController extends Controller implements HasMiddleware
                     $moduls = $filteredModuls;
                 }
             }
+        }
+
+        // Pastikan modul yang dipilih saat klik Plot selalu tersedia di dropdown
+        if ($presetModul && !$moduls->contains('id', $presetModul->id)) {
+            $moduls->push($presetModul);
+            $moduls = $moduls->sortBy('nama', SORT_NATURAL | SORT_FLAG_CASE)->values();
         }
         $dosens = Dosen::orderBy('nama')->get();
         $slotJam = self::getSlotJam();
