@@ -1386,6 +1386,140 @@ class KedokteranScheduleTest extends TestCase
         }
     }
 
+    public function test_drag_and_drop_move_jadwal_matrix_and_calendar(): void
+    {
+        $admin = User::where('email', 'admin@admin.com')->first();
+        $moduls = Modul::take(2)->get();
+        $this->assertGreaterThanOrEqual(2, $moduls->count());
+        $modul1 = $moduls[0];
+        $modul2 = $moduls[1];
+        $dosen = Dosen::first();
+        $this->assertNotNull($dosen);
+
+        $jadwal1 = Jadwal::create([
+            'modul_id' => $modul1->id,
+            'dosen_id' => $dosen->id,
+            'nama_kuliah' => 'Uji Drag Drop 1',
+            'tipe_kegiatan' => 'Kuliah',
+            'kelompok' => 'A.1',
+            'tanggal' => '2027-01-20',
+            'jam_mulai' => '08:20',
+            'jam_selesai' => '10:00',
+        ]);
+        $jadwalConflict = Jadwal::create([
+            'modul_id' => $modul2->id,
+            'dosen_id' => $dosen->id,
+            'nama_kuliah' => 'Uji Drag Drop Bentrok',
+            'tipe_kegiatan' => 'Kuliah',
+            'kelompok' => 'A.1',
+            'tanggal' => '2027-01-21',
+            'jam_mulai' => '10:10',
+            'jam_selesai' => '11:50',
+        ]);
+
+        try {
+            // 0. Guest tidak bisa memindahkan jadwal
+            $this->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'calendar',
+                'tanggal' => '2027-01-22',
+            ])->assertStatus(401);
+
+            // 1. Geser 2 sesi (Sesi 2-3 -> Sesi 4) di matriks menjaga durasi (10:10 - 11:50) & pindah kelompok A.1 -> A.2
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'matrix',
+                'tanggal' => '2027-01-20',
+                'target_sesi' => 4,
+                'target_modul_id' => $modul1->id,
+                'target_kelompok' => 'A.2',
+            ])->assertStatus(200)->assertJson(['ok' => true]);
+
+            $jadwal1->refresh();
+            $this->assertEquals('10:10', substr($jadwal1->jam_mulai, 0, 5));
+            $this->assertEquals('11:50', substr($jadwal1->jam_selesai, 0, 5));
+            $this->assertEquals('A.2', $jadwal1->kelompok);
+
+            // 1b. Resize kurangi jumlah sesi (2 -> 1 sesi: 10:10 - 11:00)
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'matrix',
+                'tanggal' => '2027-01-20',
+                'target_sesi' => 4,
+                'target_rowspan' => 1,
+                'target_modul_id' => $modul1->id,
+                'target_kelompok' => 'A.2',
+            ])->assertStatus(200)->assertJson(['ok' => true]);
+            $jadwal1->refresh();
+            $this->assertEquals('10:10', substr($jadwal1->jam_mulai, 0, 5));
+            $this->assertEquals('11:00', substr($jadwal1->jam_selesai, 0, 5));
+
+            // 1c. Resize tolak jika melewati batas ISHOMA (Sesi 4 + 3 sesi -> melewati 11:50)
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'matrix',
+                'tanggal' => '2027-01-20',
+                'target_sesi' => 4,
+                'target_rowspan' => 3,
+                'target_modul_id' => $modul1->id,
+                'target_kelompok' => 'A.2',
+            ])->assertStatus(422)->assertJson(['ok' => false]);
+
+            // 1d. Resize tambah kembali (1 -> 2 sesi: 10:10 - 11:50)
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'matrix',
+                'tanggal' => '2027-01-20',
+                'target_sesi' => 4,
+                'target_rowspan' => 2,
+                'target_modul_id' => $modul1->id,
+                'target_kelompok' => 'A.2',
+            ])->assertStatus(200)->assertJson(['ok' => true]);
+            $jadwal1->refresh();
+            $this->assertEquals('11:50', substr($jadwal1->jam_selesai, 0, 5));
+
+            // 2. Tolak geser 2 sesi ke Sesi 5 (melewati batas ISHOMA 11:50)
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'matrix',
+                'tanggal' => '2027-01-20',
+                'target_sesi' => 5,
+                'target_modul_id' => $modul1->id,
+                'target_kelompok' => 'A.2',
+            ])->assertStatus(422)->assertJson(['ok' => false]);
+
+            // 3. Tolak geser lintas modul
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'matrix',
+                'tanggal' => '2027-01-20',
+                'target_sesi' => 1,
+                'target_modul_id' => $modul2->id,
+            ])->assertStatus(422)->assertJson(['ok' => false]);
+
+            // 4. Tolak geser kalender yang bentrok dosen di tanggal 2027-01-21 jam 10:10 - 11:50
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'calendar',
+                'tanggal' => '2027-01-21',
+            ])->assertStatus(422)->assertJson(['ok' => false]);
+
+            // 5. Geser kalender ke tanggal kosong 2027-01-22 berhasil & mempertahankan jam
+            $this->actingAs($admin)->patchJson("/admin/jadwals/{$jadwal1->id}/move", [
+                'mode' => 'calendar',
+                'tanggal' => '2027-01-22',
+            ])->assertStatus(200)->assertJson(['ok' => true]);
+
+            $jadwal1->refresh();
+            $this->assertEquals('2027-01-22', $jadwal1->tanggal->format('Y-m-d'));
+            $this->assertEquals('10:10', substr($jadwal1->jam_mulai, 0, 5));
+            $this->assertEquals('11:50', substr($jadwal1->jam_selesai, 0, 5));
+
+            // 6. Audit trail tercatat
+            $this->assertDatabaseHas('jadwal_histories', [
+                'jadwal_id' => $jadwal1->id,
+                'aksi' => 'diatur_ulang',
+            ]);
+        } finally {
+            $jadwal1->histories()->delete();
+            $jadwalConflict->histories()->delete();
+            $jadwal1->forceDelete();
+            $jadwalConflict->forceDelete();
+        }
+    }
+
     public function test_admin_dashboard_defaults_to_today_and_all_semesters(): void
     {
         $admin = User::where('email', 'admin@admin.com')->first();

@@ -248,6 +248,16 @@
                 <span>Tampilan Tabel</span>
             </a>
 
+            @can('ubah-jadwal')
+                <button type="button" @click="toggleEditMove()"
+                        class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-semibold border shadow-xs transition shrink-0"
+                        :class="editMoveMode ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 ring-2 ring-amber-300/70 font-bold' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'"
+                        title="Aktifkan/nonaktifkan mode geser (drag & drop) jadwal di kalender">
+                    <i class="bi" :class="editMoveMode ? 'bi-arrows-move' : 'bi-grip-vertical text-slate-500'"></i>
+                    <span x-text="editMoveMode ? 'Edit Move: Aktif' : 'Edit Move'"></span>
+                </button>
+            @endcan
+
             <!-- Tombol Tampilkan Kembali Panel Kanan (Hanya muncul saat panel disembunyikan) -->
             <button type="button" x-show="!showRightPanel" x-cloak @click="toggleRightPanel()" 
                     class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-bold shadow-xs transition border bg-brand-50 hover:bg-brand-100 border-brand-300 text-brand-700 ring-1 ring-brand-300 shrink-0"
@@ -810,6 +820,15 @@
             hasSelectedEvent: false,
             activeEvent: {},
             activeWeekTab: 'month',
+            editMoveMode: false,
+
+            toggleEditMove() {
+                this.editMoveMode = !this.editMoveMode;
+                if (this.calendar) {
+                    this.calendar.setOption('editable', this.editMoveMode);
+                    this.calendar.setOption('eventDurationEditable', this.editMoveMode);
+                }
+            },
 
             goToMonthView() {
                 this.activeWeekTab = 'month';
@@ -851,6 +870,8 @@
                     },
                     dayMaxEvents: 5,
                     eventDisplay: 'block',
+                    editable: false,
+                    eventDurationEditable: false,
                     slotMinTime: '07:00:00',
                     slotMaxTime: '17:30:00',
                     allDaySlot: false,
@@ -1005,6 +1026,128 @@
                                 console.error('Error fetching calendar events:', error);
                                 failureCallback(error);
                             });
+                    },
+                    eventDrop: async function(info) {
+                        const pad = (n) => String(n).padStart(2, '0');
+                        const start = info.event.start;
+                        const end = info.event.end;
+                        if (!start) {
+                            info.revert();
+                            return;
+                        }
+                        const newTanggal = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+                        const payload = {
+                            mode: 'calendar',
+                            tanggal: newTanggal,
+                        };
+                        if (info.view.type === 'timeGridWeek' || info.view.type === 'timeGridDay') {
+                            payload.jam_mulai = `${pad(start.getHours())}:${pad(start.getMinutes())}`;
+                            if (end) {
+                                payload.jam_selesai = `${pad(end.getHours())}:${pad(end.getMinutes())}`;
+                            }
+                        }
+
+                        try {
+                            const res = await fetch(`/admin/jadwals/${info.event.id}/move`, {
+                                method: 'PATCH',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                                },
+                                body: JSON.stringify(payload),
+                            });
+                            const data = await res.json();
+                            if (!res.ok || !data.ok) {
+                                info.revert();
+                                if (typeof Swal !== 'undefined') {
+                                    Swal.fire({
+                                        icon: 'error',
+                                        title: 'Jadwal Bentrok / Gagal Digeser',
+                                        text: data.message || 'Gagal memindahkan jadwal.',
+                                        confirmButtonColor: '#e11d48',
+                                    });
+                                }
+                                return;
+                            }
+                            if (!data.unchanged) {
+                                self.refetchCalendar();
+                                if (typeof Swal !== 'undefined') {
+                                    Swal.fire({
+                                        toast: true,
+                                        position: 'top-end',
+                                        icon: 'success',
+                                        title: data.message || 'Jadwal berhasil digeser.',
+                                        showConfirmButton: false,
+                                        timer: 2000,
+                                    });
+                                }
+                            }
+                        } catch (err) {
+                            info.revert();
+                            console.error('Gagal memindahkan jadwal:', err);
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({
+                                    icon: 'error',
+                                    title: 'Kesalahan Koneksi',
+                                    text: 'Tidak dapat menghubungi server saat memindahkan jadwal.',
+                                });
+                            }
+                        }
+                    },
+                    eventResize: async function(info) {
+                        const pad = (n) => String(n).padStart(2, '0');
+                        const start = info.event.start;
+                        const end = info.event.end;
+                        if (!start || !end) {
+                            info.revert();
+                            return;
+                        }
+                        const payload = {
+                            mode: 'calendar',
+                            tanggal: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+                            jam_mulai: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+                            jam_selesai: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
+                        };
+
+                        try {
+                            const res = await fetch(`/admin/jadwals/${info.event.id}/move`, {
+                                method: 'PATCH',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                                },
+                                body: JSON.stringify(payload),
+                            });
+                            const data = await res.json();
+                            if (!res.ok || !data.ok) {
+                                info.revert();
+                                if (typeof Swal !== 'undefined') {
+                                    Swal.fire({
+                                        icon: 'error',
+                                        title: 'Gagal Mengubah Durasi',
+                                        text: data.message || 'Durasi jadwal bentrok atau tidak valid.',
+                                        confirmButtonColor: '#e11d48',
+                                    });
+                                }
+                                return;
+                            }
+                            self.refetchCalendar();
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({
+                                    toast: true,
+                                    position: 'top-end',
+                                    icon: 'success',
+                                    title: 'Durasi jadwal berhasil diperbarui.',
+                                    showConfirmButton: false,
+                                    timer: 1800,
+                                });
+                            }
+                        } catch (err) {
+                            info.revert();
+                            console.error('Gagal mengubah durasi:', err);
+                        }
                     },
                     eventClick: function(info) {
                         self.activeEvent = {

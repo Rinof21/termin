@@ -24,7 +24,7 @@ class JadwalController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:lihat-jadwal', only: ['index', 'table', 'matrix', 'events', 'show', 'modulesForDate', 'checkConflictApi']),
             new Middleware('permission:tambah-jadwal', only: ['create', 'store']),
-            new Middleware('permission:ubah-jadwal', only: ['edit', 'update']),
+            new Middleware('permission:ubah-jadwal', only: ['edit', 'update', 'move']),
             new Middleware('permission:hapus-jadwal', only: ['destroy', 'bulkDelete', 'restore', 'forceDelete', 'bulkRestore', 'bulkForceDelete', 'emptyTrash']),
         ];
     }
@@ -1496,6 +1496,208 @@ class JadwalController extends Controller implements HasMiddleware
 
         return $redirectResponse
             ->with('success', 'Jadwal kuliah berhasil diperbarui dan tersinkronkan ke Data Modul.');
+    }
+
+    /**
+     * Pindahkan jadwal lewat Drag & Drop (Matriks & Kalender Admin) dengan validasi bentrok & audit trail.
+     */
+    public function move(Request $request, Jadwal $jadwal)
+    {
+        $validated = $request->validate([
+            'mode' => ['required', 'in:matrix,calendar'],
+            'tanggal' => ['required', 'date_format:Y-m-d'],
+            'target_sesi' => ['nullable', 'integer', 'min:1', 'max:9'],
+            'target_rowspan' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'target_modul_id' => ['nullable', 'integer'],
+            'target_kelompok' => ['nullable', 'string', 'max:100'],
+            'jam_mulai' => ['nullable', 'date_format:H:i'],
+            'jam_selesai' => ['nullable', 'date_format:H:i'],
+        ]);
+
+        $standardSlots = [
+            1 => ['mulai' => '07:30', 'selesai' => '08:20'],
+            2 => ['mulai' => '08:20', 'selesai' => '09:10'],
+            3 => ['mulai' => '09:10', 'selesai' => '10:00'],
+            4 => ['mulai' => '10:10', 'selesai' => '11:00'],
+            5 => ['mulai' => '11:00', 'selesai' => '11:50'],
+            6 => ['mulai' => '13:00', 'selesai' => '13:50'],
+            7 => ['mulai' => '13:50', 'selesai' => '14:40'],
+            8 => ['mulai' => '14:40', 'selesai' => '15:30'],
+            9 => ['mulai' => '15:30', 'selesai' => '16:20'],
+        ];
+
+        $oldTanggal = $jadwal->tanggal ? $jadwal->tanggal->format('Y-m-d') : null;
+        $oldJamMulai = substr((string) $jadwal->jam_mulai, 0, 5);
+        $oldJamSelesai = substr((string) $jadwal->jam_selesai, 0, 5);
+        $oldKelompok = $jadwal->kelompok;
+
+        $newTanggal = $validated['tanggal'];
+        $newJamMulai = $oldJamMulai;
+        $newJamSelesai = $oldJamSelesai;
+        $newKelompok = $oldKelompok;
+
+        if ($validated['mode'] === 'matrix') {
+            if (!empty($validated['target_modul_id']) && (int) $validated['target_modul_id'] !== (int) $jadwal->modul_id) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Jadwal hanya dapat digeser di dalam modul yang sama (ubah jam sesi atau kelompok A.1 ↔ A.2).',
+                ], 422);
+            }
+
+            $targetSesi = (int) ($validated['target_sesi'] ?? 0);
+            if (!isset($standardSlots[$targetSesi])) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => 'Slot sesi tujuan tidak valid.',
+                ], 422);
+            }
+
+            // Hitung jumlah sesi: gunakan target_rowspan jika mode tarik durasi (resize), atau pertahankan durasi saat ini
+            if (!empty($validated['target_rowspan'])) {
+                $sessionCount = (int) $validated['target_rowspan'];
+            } else {
+                $sessionCount = 0;
+                foreach ($standardSlots as $sData) {
+                    if ($oldJamMulai < $sData['selesai'] && $oldJamSelesai > $sData['mulai']) {
+                        $sessionCount++;
+                    }
+                }
+                $sessionCount = max(1, $sessionCount);
+            }
+
+            $endSesi = $targetSesi + $sessionCount - 1;
+            $maxAllowedEnd = ($targetSesi <= 5) ? 5 : 9;
+            if ($endSesi > $maxAllowedEnd) {
+                $batasText = ($targetSesi <= 5) ? 'jam ISHOMA (11:50)' : 'akhir Sesi 9 (16:20)';
+                return response()->json([
+                    'ok' => false,
+                    'message' => "Tidak dapat mengubah/memindahkan jadwal ({$sessionCount} sesi) ke Sesi {$targetSesi} karena melewati {$batasText}.",
+                ], 422);
+            }
+
+            $newJamMulai = $standardSlots[$targetSesi]['mulai'];
+            $newJamSelesai = $standardSlots[$endSesi]['selesai'];
+
+            if (array_key_exists('target_kelompok', $validated)) {
+                $tk = trim((string) $validated['target_kelompok']);
+                if ($tk !== '') {
+                    $newKelompok = $tk;
+                }
+            }
+
+            // Cek apakah slot tujuan pada modul & kelompok yang sama sudah terisi jadwal lain
+            $sameModuleOverlap = Jadwal::where('id', '!=', $jadwal->id)
+                ->where('modul_id', $jadwal->modul_id)
+                ->whereDate('tanggal', $newTanggal)
+                ->where(function ($q) use ($newJamMulai, $newJamSelesai) {
+                    $q->where('jam_mulai', '<', $newJamSelesai)
+                      ->where('jam_selesai', '>', $newJamMulai);
+                })
+                ->get()
+                ->first(function (Jadwal $other) use ($newKelompok) {
+                    $k1 = trim((string) $newKelompok);
+                    $k2 = trim((string) $other->kelompok);
+                    $isAll1 = ($k1 === '' || $k1 === 'Semua Kelompok' || $k1 === 'Semua' || str_contains($k1, '&'));
+                    $isAll2 = ($k2 === '' || $k2 === 'Semua Kelompok' || $k2 === 'Semua' || str_contains($k2, '&'));
+                    if ($isAll1 || $isAll2) {
+                        return true;
+                    }
+                    return strcasecmp($k1, $k2) === 0;
+                });
+
+            if ($sameModuleOverlap) {
+                return response()->json([
+                    'ok' => false,
+                    'message' => "Slot tujuan sudah terisi oleh \"{$sameModuleOverlap->nama_kuliah}\" (" . substr($sameModuleOverlap->jam_mulai, 0, 5) . " - " . substr($sameModuleOverlap->jam_selesai, 0, 5) . ').',
+                ], 422);
+            }
+        } else {
+            if (!empty($validated['jam_mulai']) && !empty($validated['jam_selesai'])) {
+                if ($validated['jam_selesai'] <= $validated['jam_mulai']) {
+                    return response()->json([
+                        'ok' => false,
+                        'message' => 'Jam selesai harus lebih besar dari jam mulai.',
+                    ], 422);
+                }
+                $newJamMulai = $validated['jam_mulai'];
+                $newJamSelesai = $validated['jam_selesai'];
+            }
+        }
+
+        // Tidak ada perubahan posisi
+        if (
+            $oldTanggal === $newTanggal
+            && $oldJamMulai === $newJamMulai
+            && $oldJamSelesai === $newJamSelesai
+            && trim((string) $oldKelompok) === trim((string) $newKelompok)
+        ) {
+            return response()->json([
+                'ok' => true,
+                'unchanged' => true,
+                'message' => 'Posisi jadwal tidak berubah.',
+            ]);
+        }
+
+        // Validasi bentrok komprehensif (dosen, ruangan, kelompok)
+        $conflictMessage = $this->checkDosenConflict(
+            $newTanggal,
+            $newJamMulai,
+            $newJamSelesai,
+            $jadwal->dosen_id ? (int) $jadwal->dosen_id : null,
+            $jadwal->dosen_pendamping,
+            (int) $jadwal->id,
+            $jadwal->ruangan,
+            $newKelompok
+        );
+        if ($conflictMessage) {
+            return response()->json([
+                'ok' => false,
+                'message' => $conflictMessage,
+            ], 422);
+        }
+
+        $jadwal->update([
+            'tanggal' => $newTanggal,
+            'jam_mulai' => $newJamMulai,
+            'jam_selesai' => $newJamSelesai,
+            'kelompok' => $newKelompok,
+        ]);
+
+        // Catat audit trail
+        $perubahan = [];
+        if ($oldTanggal !== $newTanggal) {
+            $perubahan['tanggal'] = ['old' => $oldTanggal, 'new' => $newTanggal];
+        }
+        if ($oldJamMulai !== $newJamMulai || $oldJamSelesai !== $newJamSelesai) {
+            $perubahan['jam'] = ['old' => "{$oldJamMulai} - {$oldJamSelesai}", 'new' => "{$newJamMulai} - {$newJamSelesai}"];
+        }
+        if (trim((string) $oldKelompok) !== trim((string) $newKelompok)) {
+            $perubahan['kelompok'] = ['old' => $oldKelompok ?: '-', 'new' => $newKelompok ?: '-'];
+        }
+
+        try {
+            JadwalHistory::create([
+                'jadwal_id' => $jadwal->id,
+                'user_id' => auth()->id(),
+                'user_name' => auth()->user() ? auth()->user()->name : 'Sistem / Admin',
+                'aksi' => 'diatur_ulang',
+                'perubahan' => $perubahan,
+                'keterangan' => 'Jadwal digeser melalui fitur Drag & Drop (' . ($validated['mode'] === 'matrix' ? 'Matriks' : 'Kalender') . ').',
+            ]);
+        } catch (\Exception $e) {
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => "Jadwal \"{$jadwal->nama_kuliah}\" berhasil dipindahkan ke {$newTanggal} ({$newJamMulai} - {$newJamSelesai}).",
+            'jadwal' => [
+                'id' => $jadwal->id,
+                'tanggal' => $newTanggal,
+                'jam_mulai' => $newJamMulai,
+                'jam_selesai' => $newJamSelesai,
+                'kelompok' => $newKelompok,
+            ],
+        ]);
     }
 
     /**

@@ -158,8 +158,8 @@
                 </div>
 
                 <!-- Toolbar Pemilihan Hari (Senin - Sabtu) & Opsi Tampilan -->
-                <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1.5 sm:pb-0 no-scrollbar touch-scroll flex-nowrap w-full sm:w-auto">
+                <div class="pt-3 border-t border-slate-100 flex flex-col gap-2.5">
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar touch-scroll flex-nowrap w-full">
                         <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 shrink-0">HARI:</span>
                         @foreach($days as $d)
                             <a href="{{ route('admin.jadwals.matrix', array_merge(request()->except(['tanggal', 'termin_id']), ['termin_id' => $currentTermin ? $currentTermin->id : '', 'semester' => $semesterFilter, 'hari' => $d['slug']])) }}" 
@@ -181,8 +181,8 @@
                         </a>
                     </div>
 
-                    <!-- Opsi Toggle Pisah Kelompok A.1/A.2 & Toggle Lebar Matriks -->
-                    <div class="flex items-center gap-3 shrink-0">
+                    <!-- Opsi Toggle Pisah Kelompok A.1/A.2, Edit Move & Toggle Lebar Matriks -->
+                    <div class="flex items-center justify-between gap-3 flex-wrap pt-2 border-t border-slate-100">
                         <form method="GET" action="{{ route('admin.jadwals.matrix') }}" class="flex items-center gap-2">
                             <input type="hidden" name="semester" value="{{ $semesterFilter }}">
                             @if($currentTermin)
@@ -191,7 +191,7 @@
                             <input type="hidden" name="minggu" value="{{ $mingguNomor }}">
                             <input type="hidden" name="hari" value="{{ $selectedDay['slug'] }}">
                             <input type="hidden" name="split_kelompok" value="0">
-                            <label class="inline-flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer">
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer select-none">
                                 <input type="checkbox" name="split_kelompok" value="1" {{ $splitKelompok ? 'checked' : '' }} 
                                        onchange="this.form.submit()"
                                        class="w-4 h-4 text-brand-600 border-slate-300 rounded focus:ring-brand-500">
@@ -199,13 +199,31 @@
                             </label>
                         </form>
 
-                        <button type="button" @click="toggleRightPanel()"
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs"
-                                :class="!showRightPanel ? 'bg-brand-50 border-brand-300 text-brand-700 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'"
-                                :title="showRightPanel ? 'Sembunyikan panel samping kanan agar matriks lebih luas' : 'Tampilkan panel samping kanan'">
-                            <i class="bi" :class="showRightPanel ? 'bi-arrows-angle-expand text-slate-500' : 'bi-arrows-angle-contract text-brand-600'"></i>
-                            <span x-text="showRightPanel ? 'Lebarkan' : 'Persempit'"></span>
-                        </button>
+                        <div class="flex items-center gap-2 shrink-0">
+                            @can('ubah-jadwal')
+                                <button type="button" @click="toggleEditMove()"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs"
+                                        :class="editMoveMode ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 ring-2 ring-amber-300/70 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'"
+                                        title="Aktifkan/nonaktifkan mode geser (drag & drop) jadwal">
+                                    <i class="bi" :class="editMoveMode ? 'bi-arrows-move' : 'bi-grip-vertical text-slate-500'"></i>
+                                    <span x-text="editMoveMode ? 'Edit Move: Aktif' : 'Edit Move'"></span>
+                                </button>
+                            @endcan
+
+                            <button type="button" @click="toggleRightPanel()"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition shadow-2xs"
+                                    :class="!showRightPanel ? 'bg-brand-50 border-brand-300 text-brand-700 font-bold' : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'"
+                                    :title="showRightPanel ? 'Sembunyikan panel samping kanan agar matriks lebih luas' : 'Tampilkan panel samping kanan'">
+                                <i class="bi" :class="showRightPanel ? 'bi-arrows-angle-expand text-slate-500' : 'bi-arrows-angle-contract text-brand-600'"></i>
+                                <span x-text="showRightPanel ? 'Lebarkan' : 'Persempit'"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div x-show="editMoveMode" x-cloak
+                         class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+                        <i class="bi bi-info-circle-fill text-amber-600"></i>
+                        <span><strong>Mode Edit Move aktif:</strong> geser kartu ke sesi kosong, atau tarik garis bawah kartu untuk menambah/mengurangi jumlah sesi.</span>
                     </div>
                 </div>
             </div>
@@ -299,7 +317,7 @@
                                     $slot = $timeSlots[$s];
                                 @endphp
 
-                                <tr class="hover:bg-slate-50/40 transition">
+                                <tr class="hover:bg-slate-50/40 transition" data-row-sesi="{{ $slot['sesi'] }}">
                                     <td class="w-28 min-w-[115px] px-2 py-2.5 text-center bg-slate-50/90 text-slate-700 align-middle border-r font-medium">
                                         <span class="block text-[11px] font-bold text-slate-900 tracking-tight">
                                             {{ $slot['label'] }}
@@ -326,16 +344,24 @@
                                                 $dosenPendampingList = $j->dosen_pendamping_details;
                                             @endphp
                                             <td rowspan="{{ $rowspan }}" colspan="{{ $colspan }}"
+                                                @can('ubah-jadwal')
+                                                :draggable="editMoveMode ? 'true' : 'false'"
+                                                @dragstart="onDragStart($event, {{ $j->id }}, {{ $m->id }}, {{ $rowspan }}, @js($j->nama_kuliah))"
+                                                @dragend="onDragEnd($event)"
+                                                @endcan
                                                 class="p-2 align-top transition relative group cursor-pointer hover:brightness-95 hover:shadow-xs"
-                                                :class="activeEvent.id === {{ $j->id }} ? 'ring-2 ring-brand-500 shadow-md' : ''"
+                                                :class="[activeEvent.id === {{ $j->id }} ? 'ring-2 ring-brand-500 shadow-md' : '', draggingId === {{ $j->id }} ? 'opacity-40 ring-2 ring-indigo-400' : '', editMoveMode ? 'cursor-grab active:cursor-grabbing ring-1 ring-amber-300/70' : '']"
                                                 style="background-color: {{ $mColor }}18; border-left: 3.5px solid {{ $mColor }};"
                                                 @click="selectEvent({{ json_encode($j) }}, {{ json_encode($m) }}, {{ json_encode($j->dosen) }}, {{ json_encode($dosenPendampingList) }})">
                                                 
                                                 <div class="h-full flex flex-col justify-between space-y-2">
                                                     <div>
                                                         <div class="flex items-start justify-between gap-1.5">
-                                                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 block leading-tight">
-                                                                {{ $j->tipe_kegiatan }}
+                                                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-0.5 leading-tight">
+                                                                @can('ubah-jadwal')
+                                                                    <i x-show="editMoveMode" x-cloak class="bi bi-grip-vertical text-amber-600 -ml-1"></i>
+                                                                @endcan
+                                                                <span>{{ $j->tipe_kegiatan }}</span>
                                                             </span>
                                                             @if($j->kelompok && $j->kelompok !== 'Semua Kelompok')
                                                                 <span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-white/90 border border-slate-300 text-slate-800 shrink-0">
@@ -378,6 +404,17 @@
                                                         <i class="bi bi-pencil"></i>
                                                     </a>
                                                 </div>
+
+                                                @can('ubah-jadwal')
+                                                    <!-- Handle Tarik Bawah untuk Tambah / Kurang Jumlah Sesi -->
+                                                    <div x-show="editMoveMode" x-cloak
+                                                         @pointerdown.stop.prevent="startResize($event, {{ $j->id }}, {{ $m->id }}, {{ $slot['sesi'] }}, {{ $rowspan }}, @js($cell['jadwal']->kelompok ?? ''), @js($j->nama_kuliah))"
+                                                         @click.stop=""
+                                                         class="absolute inset-x-0 bottom-0 h-3 cursor-ns-resize flex items-center justify-center group/resize no-print z-20"
+                                                         title="Tarik ke atas/bawah untuk mengurangi atau menambah jumlah sesi">
+                                                        <span class="w-10 h-1.5 rounded-full bg-amber-400/90 group-hover/resize:bg-amber-600 group-hover/resize:w-14 transition-all shadow-2xs"></span>
+                                                    </div>
+                                                @endcan
                                             </td>
                                         @else
                                             @php
@@ -394,6 +431,13 @@
                                                 ]);
                                             @endphp
                                             <td class="p-2 align-middle text-center slot-cell group relative hover:bg-brand-50/40 transition cursor-pointer"
+                                                data-slot-sesi="{{ $slot['sesi'] }}"
+                                                data-slot-modul-id="{{ $m ? $m->id : '' }}"
+                                                @can('ubah-jadwal')
+                                                @dragover="onDragOverSlot($event, {{ $m ? $m->id : 'null' }}, {{ $slot['sesi'] }})"
+                                                @dragleave="onDragLeaveSlot($event)"
+                                                @drop="onDropOnSlot($event, {{ $m ? $m->id : 'null' }}, {{ $slot['sesi'] }}, @js($grp))"
+                                                @endcan
                                                 onclick="window.location.href='{{ $createSlotUrl }}'">
                                                 <a href="{{ $createSlotUrl }}" 
                                                    class="add-slot-btn opacity-0 group-hover:opacity-100 transform scale-90 group-hover:scale-100 transition inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-brand-600 text-slate-600 hover:text-white rounded-lg text-[11px] font-bold border border-slate-200 shadow-xs no-print"
@@ -708,6 +752,14 @@
         </div>
 
     </div>
+
+    <!-- Floating Live Badge Saat Menarik Jumlah Sesi (Resize) -->
+    <div x-cloak x-show="resizing.active"
+         :style="'top: ' + resizing.y + 'px; left: ' + resizing.x + 'px;'"
+         class="fixed z-[100] pointer-events-none -translate-x-1/2 -translate-y-full -mt-3 px-3 py-1 rounded-full bg-slate-900 text-white text-[11px] font-bold shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+        <i class="bi bi-arrows-expand text-amber-400"></i>
+        <span x-text="resizing.label"></span>
+    </div>
 </div>
 
 <script>
@@ -721,6 +773,301 @@
             activeEventDosenPendamping: [],
             activeEventDosenPengampu: [],
             activeEventPjModul: [],
+            editMoveMode: false,
+            draggingId: null,
+            draggingModulId: null,
+            draggingRowspan: 1,
+            draggingNama: '',
+            isMoving: false,
+            slotTimes: {
+                1: { mulai: '07:30', selesai: '08:20' },
+                2: { mulai: '08:20', selesai: '09:10' },
+                3: { mulai: '09:10', selesai: '10:00' },
+                4: { mulai: '10:10', selesai: '11:00' },
+                5: { mulai: '11:00', selesai: '11:50' },
+                6: { mulai: '13:00', selesai: '13:50' },
+                7: { mulai: '13:50', selesai: '14:40' },
+                8: { mulai: '14:40', selesai: '15:30' },
+                9: { mulai: '15:30', selesai: '16:20' },
+            },
+            resizing: {
+                active: false,
+                jadwalId: null,
+                modulId: null,
+                startSesi: 1,
+                oldRowspan: 1,
+                newRowspan: 1,
+                kelompok: '',
+                x: 0,
+                y: 0,
+                label: '',
+            },
+
+            startResize(e, jadwalId, modulId, startSesi, currentRowspan, kelompok, nama) {
+                if (!this.editMoveMode || this.isMoving) return;
+
+                const maxEnd = startSesi <= 5 ? 5 : 9;
+                this.resizing = {
+                    active: true,
+                    jadwalId,
+                    modulId,
+                    startSesi,
+                    oldRowspan: currentRowspan,
+                    newRowspan: currentRowspan,
+                    kelompok: kelompok || '',
+                    x: e.clientX,
+                    y: e.clientY,
+                    label: `${currentRowspan} Sesi (${this.slotTimes[startSesi].mulai} - ${this.slotTimes[Math.min(maxEnd, startSesi + currentRowspan - 1)].selesai})`,
+                };
+
+                const clearRowHighlights = () => {
+                    document.querySelectorAll('tr.resize-row-highlight').forEach(tr => {
+                        tr.classList.remove('resize-row-highlight', 'bg-amber-50/70');
+                    });
+                };
+
+                const highlightRows = (endSesi) => {
+                    clearRowHighlights();
+                    for (let s = startSesi; s <= endSesi; s++) {
+                        const tr = document.querySelector(`tr[data-row-sesi="${s}"]`);
+                        if (tr) tr.classList.add('resize-row-highlight', 'bg-amber-50/70');
+                    }
+                };
+
+                highlightRows(Math.min(maxEnd, startSesi + currentRowspan - 1));
+
+                const onPointerMove = (moveEvent) => {
+                    if (!this.resizing.active) return;
+                    this.resizing.x = moveEvent.clientX;
+                    this.resizing.y = moveEvent.clientY;
+
+                    let targetEnd = startSesi;
+                    for (let s = startSesi; s <= maxEnd; s++) {
+                        const tr = document.querySelector(`tr[data-row-sesi="${s}"]`);
+                        if (!tr) continue;
+                        const rect = tr.getBoundingClientRect();
+                        if (moveEvent.clientY >= rect.top + 8) {
+                            targetEnd = s;
+                        }
+                    }
+
+                    const newSpan = Math.max(1, targetEnd - startSesi + 1);
+                    this.resizing.newRowspan = newSpan;
+                    this.resizing.label = `${newSpan} Sesi (${this.slotTimes[startSesi].mulai} - ${this.slotTimes[targetEnd].selesai})`;
+                    highlightRows(targetEnd);
+                };
+
+                const onPointerUp = async () => {
+                    window.removeEventListener('pointermove', onPointerMove);
+                    window.removeEventListener('pointerup', onPointerUp);
+                    clearRowHighlights();
+
+                    const { jadwalId: id, modulId: mId, startSesi: sStart, oldRowspan: oldSpan, newRowspan: newSpan, kelompok: kel } = this.resizing;
+                    this.resizing.active = false;
+
+                    if (!id || newSpan === oldSpan) return;
+
+                    this.isMoving = true;
+                    try {
+                        const res = await fetch(`/admin/jadwals/${id}/move`, {
+                            method: 'PATCH',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                            },
+                            body: JSON.stringify({
+                                mode: 'matrix',
+                                tanggal: '{{ $selectedDate }}',
+                                target_sesi: Number(sStart),
+                                target_rowspan: Number(newSpan),
+                                target_modul_id: Number(mId),
+                                target_kelompok: kel || '',
+                            }),
+                        });
+
+                        const data = await res.json();
+                        if (!res.ok || !data.ok) {
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({
+                                    icon: 'error',
+                                    title: 'Gagal Mengubah Jumlah Sesi',
+                                    text: data.message || 'Durasi sesi tidak dapat diubah.',
+                                    confirmButtonColor: '#e11d48',
+                                });
+                            }
+                            return;
+                        }
+
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                toast: true,
+                                position: 'top-end',
+                                icon: 'success',
+                                title: `Durasi diubah menjadi ${newSpan} sesi.`,
+                                showConfirmButton: false,
+                                timer: 1600,
+                            });
+                        }
+                        setTimeout(() => window.location.reload(), 300);
+                    } catch (err) {
+                        console.error('Gagal mengubah jumlah sesi:', err);
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Kesalahan Koneksi',
+                                text: 'Tidak dapat menghubungi server saat mengubah jumlah sesi.',
+                            });
+                        }
+                    } finally {
+                        this.isMoving = false;
+                    }
+                };
+
+                window.addEventListener('pointermove', onPointerMove);
+                window.addEventListener('pointerup', onPointerUp);
+            },
+
+            toggleEditMove() {
+                this.editMoveMode = !this.editMoveMode;
+                if (!this.editMoveMode) {
+                    this.onDragEnd();
+                }
+            },
+
+            onDragStart(e, jadwalId, modulId, rowspan, nama) {
+                if (!this.editMoveMode) {
+                    e.preventDefault();
+                    return;
+                }
+                this.draggingId = jadwalId;
+                this.draggingModulId = modulId;
+                this.draggingRowspan = rowspan || 1;
+                this.draggingNama = nama || '';
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(jadwalId));
+            },
+
+            onDragEnd() {
+                this.draggingId = null;
+                this.draggingModulId = null;
+                this.draggingRowspan = 1;
+                this.draggingNama = '';
+                document.querySelectorAll('.drop-target-valid, .drop-target-invalid').forEach(el => {
+                    el.classList.remove('drop-target-valid', 'drop-target-invalid', 'bg-indigo-50', 'ring-2', 'ring-inset', 'ring-indigo-400', 'bg-rose-50/70', 'ring-rose-300');
+                });
+            },
+
+            isValidDropTarget(targetModulId, targetSesi) {
+                if (!this.draggingId || !targetModulId) return false;
+                if (Number(targetModulId) !== Number(this.draggingModulId)) return false;
+                const endSesi = Number(targetSesi) + Number(this.draggingRowspan) - 1;
+                const maxAllowedEnd = Number(targetSesi) <= 5 ? 5 : 9;
+                return endSesi <= maxAllowedEnd;
+            },
+
+            onDragOverSlot(e, targetModulId, targetSesi) {
+                if (!this.draggingId) return;
+                e.preventDefault();
+                const el = e.currentTarget;
+                if (this.isValidDropTarget(targetModulId, targetSesi)) {
+                    e.dataTransfer.dropEffect = 'move';
+                    el.classList.add('drop-target-valid', 'bg-indigo-50', 'ring-2', 'ring-inset', 'ring-indigo-400');
+                    el.classList.remove('drop-target-invalid', 'bg-rose-50/70', 'ring-rose-300');
+                } else {
+                    e.dataTransfer.dropEffect = 'none';
+                    el.classList.add('drop-target-invalid', 'bg-rose-50/70', 'ring-2', 'ring-inset', 'ring-rose-300');
+                    el.classList.remove('drop-target-valid', 'bg-indigo-50', 'ring-indigo-400');
+                }
+            },
+
+            onDragLeaveSlot(e) {
+                const el = e.currentTarget;
+                el.classList.remove('drop-target-valid', 'drop-target-invalid', 'bg-indigo-50', 'ring-2', 'ring-inset', 'ring-indigo-400', 'bg-rose-50/70', 'ring-rose-300');
+            },
+
+            async onDropOnSlot(e, targetModulId, targetSesi, targetKelompok) {
+                e.preventDefault();
+                const el = e.currentTarget;
+                el.classList.remove('drop-target-valid', 'drop-target-invalid', 'bg-indigo-50', 'ring-2', 'ring-inset', 'ring-indigo-400', 'bg-rose-50/70', 'ring-rose-300');
+
+                if (!this.draggingId || this.isMoving) return;
+
+                if (Number(targetModulId) !== Number(this.draggingModulId)) {
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Tidak Dapat Dipindahkan',
+                            text: 'Jadwal hanya dapat digeser di dalam modul yang sama (ubah jam sesi atau kelompok A.1 ↔ A.2).',
+                            confirmButtonColor: '#4f46e5',
+                        });
+                    }
+                    this.onDragEnd();
+                    return;
+                }
+
+                const jadwalId = this.draggingId;
+                this.isMoving = true;
+
+                try {
+                    const res = await fetch(`/admin/jadwals/${jadwalId}/move`, {
+                        method: 'PATCH',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                        },
+                        body: JSON.stringify({
+                            mode: 'matrix',
+                            tanggal: '{{ $selectedDate }}',
+                            target_sesi: Number(targetSesi),
+                            target_modul_id: Number(targetModulId),
+                            target_kelompok: targetKelompok || '',
+                        }),
+                    });
+
+                    const data = await res.json();
+                    if (!res.ok || !data.ok) {
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Jadwal Bentrok / Gagal Digeser',
+                                text: data.message || 'Gagal memindahkan jadwal.',
+                                confirmButtonColor: '#e11d48',
+                            });
+                        } else {
+                            alert(data.message || 'Gagal memindahkan jadwal.');
+                        }
+                        return;
+                    }
+
+                    if (!data.unchanged) {
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                toast: true,
+                                position: 'top-end',
+                                icon: 'success',
+                                title: data.message || 'Jadwal berhasil digeser.',
+                                showConfirmButton: false,
+                                timer: 1600,
+                            });
+                        }
+                        setTimeout(() => window.location.reload(), 350);
+                    }
+                } catch (err) {
+                    console.error('Gagal menggeser jadwal:', err);
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Kesalahan Koneksi',
+                            text: 'Tidak dapat menghubungi server saat memindahkan jadwal.',
+                        });
+                    }
+                } finally {
+                    this.isMoving = false;
+                    this.onDragEnd();
+                }
+            },
 
             toggleRightPanel() {
                 this.showRightPanel = !this.showRightPanel;
